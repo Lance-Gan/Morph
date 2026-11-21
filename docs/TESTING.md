@@ -41,3 +41,7 @@ xcrun swift scripts/finder-check.swift verify "$case_dir"
 | 打包 | 从严格验证的 bundle 打包，解压后 codesign --verify --strict 成功；桌面开发副本通过 codesign --verify。build/Morph-debug.zip 本次 SHA-256 为 f04b2b97a158f76736ea7c78ea8845c67f737bb083a8c296d3a21147d2f1f0d9 |
 
 部署目标 macOS 14；此次没有在 Intel 硬件或旧版 macOS 实机运行。正式 Developer ID 签名和公证属于后续发布工作。
+
+## 从里程碑提交复现
+
+将 `git archive 0a1ed2f` 展开到全新的本地临时目录，运行 `./scripts/build.sh`、带 MORPH_PANEL_CAPTURE_DIR 的 `xcrun swift test` 和 `codesign --verify --strict build/Morph.app`，整套命令退出 0。新目录内 19 项测试再次全部通过。日志位于原工作区的 `build/evidence/t04-clean-build.log` 与 `build/evidence/t04-clean-tests.log`。
