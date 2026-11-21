@@ -17,7 +17,7 @@ func run() throws {
     let fm = FileManager.default
     let root = URL(fileURLWithPath: fm.currentDirectoryPath, isDirectory: true)
     let fixture = root.appendingPathComponent("tests/fixtures/red-white-64x32.heic")
-    let names = ["样张一", "样张二"]
+    let names = ["Coast Study", "Field Notes"]
     let args = Array(CommandLine.arguments.dropFirst())
     if args == ["prepare"] {
         let directory = root.appendingPathComponent("build/FinderQA-" + UUID().uuidString, isDirectory: true)
@@ -45,12 +45,12 @@ func run() throws {
         try check(image.width == 64 && image.height == 32, "Unexpected JPEG dimensions")
         print(name + ".jpg: JPEG decoded at 64 × 32, HEIC byte-identical to fixture")
     }
-    let pdf = directory.appendingPathComponent("样张一.pdf")
+    let pdf = directory.appendingPathComponent("Coast Study.pdf")
     guard let document = CGPDFDocument(pdf as CFURL), document.numberOfPages == 1,
           let page = document.page(at: 1), page.getBoxRect(.mediaBox).size == CGSize(width: 64, height: 32) else {
         throw CheckFailure(message: "Single-page PDF verification failed")
     }
-    print("样张一.pdf: PDF opened, 1 page at 64 × 32 points")
+    print("Coast Study.pdf: PDF opened, 1 page at 64 × 32 points")
 }
 
 do {

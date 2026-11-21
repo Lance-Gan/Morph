@@ -15,3 +15,16 @@ final class PlacementTests: XCTestCase {
         }
     }
 }
+
+extension PlacementTests {
+    func testPetalCenterFollowsPointerAndFitsSmallScreen() {
+        let point = CGPoint(x: -720, y: 400)
+        let left = CGRect(x: -1440, y: 20, width: 1440, height: 850)
+        let size = CGSize(width: 580, height: 480)
+        let frame = PanelPlacement.frame(size: size, anchor: point, screen: left)
+        XCTAssertEqual(frame.midX, point.x)
+        XCTAssertEqual(frame.midY, point.y)
+        let tiny = CGRect(x: 200, y: -300, width: 400, height: 320)
+        XCTAssertEqual(PanelPlacement.frame(size: size, anchor: .zero, screen: tiny), tiny)
+    }
+}

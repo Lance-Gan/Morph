@@ -1,0 +1,181 @@
+import AppKit
+import ConversionCore
+import SwiftUI
+
+enum WorkflowSection: String, CaseIterable {
+    case activity = "Activity"
+    case options = "Options"
+}
+
+private extension OutputFormat {
+    var workflowTitle: String { self == .markdown ? "Markdown" : rawValue.uppercased() }
+}
+
+struct WorkflowView: View {
+    @ObservedObject var model: PanelModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var section: WorkflowSection
+    @State private var presetName = ""
+    @State private var presetFormat = OutputFormat.jpeg
+    @State private var expandedJob: UUID?
+
+    init(model: PanelModel, section: WorkflowSection = .activity) {
+        self.model = model
+        _section = State(initialValue: section)
+        _presetFormat = State(initialValue: model.formats.first ?? .jpeg)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Picker("Workspace", selection: $section) {
+                    ForEach(WorkflowSection.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 192)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(16)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    if let issue = model.storageIssue {
+                        Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+                    }
+                    if section == .activity { activity } else { options }
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(minWidth: 400, idealWidth: 510, minHeight: 350, idealHeight: 480)
+    }
+
+    @ViewBuilder private var activity: some View {
+        HStack {
+            Text(model.queuePaused ? "Queue paused" : "Conversion queue")
+                .font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(model.queuePaused ? "Resume" : "Pause") { model.setQueuePaused(!model.queuePaused) }
+                .help("Pauses between files. A file already in progress will finish.")
+        }
+        if model.queuePaused {
+            Text("Queued files will start when you resume. A file in progress can finish.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        if model.jobs.isEmpty {
+            ContentUnavailableView("No recent conversions", systemImage: "clock",
+                                   description: Text("Choose a file and an output format to begin."))
+        } else {
+            ForEach(model.jobs.reversed()) { job in
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Button {
+                            expandedJob = expandedJob == job.id ? nil : job.id
+                        } label: {
+                            Label(job.inputs.first?.lastPathComponent ?? "Conversion",
+                                  systemImage: expandedJob == job.id ? "chevron.down" : "chevron.right")
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                        .buttonStyle(.plain).font(.headline)
+                        Spacer()
+                        Text(job.format.workflowTitle).font(.caption.weight(.medium))
+                    }
+                    HStack {
+                        Text("\(job.status.rawValue.capitalized) · \(job.outputs.count) of \(job.inputs.count) saved")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        if job.status.canRetry {
+                            Button("Retry remaining") { model.retry(job.id) }.controlSize(.small)
+                        } else if job.status.isPending {
+                            Button("Cancel") { model.cancel(job.id) }
+                                .controlSize(.small).disabled(job.status == .cancelling)
+                        }
+                    }
+                    if !job.message.isEmpty { Text(job.message).font(.callout).textSelection(.enabled) }
+                    if expandedJob == job.id {
+                        Text(job.created.formatted(Date.FormatStyle(date: .abbreviated, time: .shortened, locale: Locale(identifier: "en")))).font(.caption).foregroundStyle(.secondary)
+                        ForEach(job.outputs, id: \.self) { url in
+                            Button {
+                                NSWorkspace.shared.activateFileViewerSelecting([url])
+                            } label: {
+                                Label(url.lastPathComponent, systemImage: "folder")
+                                    .lineLimit(1).truncationMode(.middle)
+                            }
+                            .accessibilityLabel("Reveal \(url.lastPathComponent) in Finder")
+                        }
+                    }
+                }
+                Divider()
+            }
+            Button("Clear finished activity") { model.clearHistory() }
+                .disabled(model.jobs.allSatisfy { $0.status.isPending })
+                .help("Removes local activity records. Saved files stay in their folders.")
+        }
+    }
+
+    @ViewBuilder private var options: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Save copies to").font(.headline)
+            HStack {
+                Label(model.outputDirectory?.lastPathComponent ?? "Source folder", systemImage: "folder")
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(model.outputDirectory?.path ?? "Beside each input file")
+                Spacer()
+                if model.outputDirectory != nil {
+                    Button("Reset") { model.setOutputDirectory(nil) }
+                }
+                Button("Choose…", action: model.chooseOutputDirectory)
+            }
+            HStack {
+                Text("JPEG quality")
+                Slider(value: $model.jpegQuality, in: 0.1...1, step: 0.05).accessibilityLabel("JPEG quality")
+                Text(model.jpegQuality.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
+            }
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Favorite formats").font(.headline)
+            LazyVGrid(columns: [.init(.adaptive(minimum: 112), alignment: .leading)], alignment: .leading) {
+                ForEach(OutputFormat.allCases, id: \.self) { format in
+                    let favorite = model.favorites.contains(format)
+                    Button { model.toggleFavorite(format) } label: {
+                        Label(format.workflowTitle, systemImage: favorite ? "star.fill" : "star")
+                    }
+                    .accessibilityValue(favorite ? "Favorite" : "Not selected")
+                    .tint(favorite ? .accentColor : .secondary)
+                }
+            }
+        }
+        Divider()
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Conversion presets").font(.headline)
+            Text("Save an output format with the current folder and export settings.").font(.callout).foregroundStyle(.secondary)
+            HStack {
+                TextField("Preset name", text: $presetName)
+                Picker("Format", selection: $presetFormat) {
+                    ForEach(OutputFormat.allCases, id: \.self) { Text($0.workflowTitle).tag($0) }
+                }.labelsHidden().fixedSize()
+                Button("Save") {
+                    model.savePreset(named: presetName, format: presetFormat)
+                    presetName = ""
+                }.disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+            ForEach(model.presets) { preset in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(preset.name).font(.body.weight(.medium))
+                        Text("\(preset.format.workflowTitle) · \(preset.directory?.lastPathComponent ?? "Source folder")")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Run") { model.apply(preset); dismiss() }
+                        .disabled(model.phase != .ready || !model.formats.contains(preset.format))
+                        .accessibilityLabel("Run \(preset.name)")
+                    Button { model.removePreset(preset.id) } label: { Image(systemName: "trash") }
+                        .accessibilityLabel("Delete \(preset.name)")
+                }
+            }
+        }
+    }
+}

@@ -8,8 +8,8 @@
             isa = PBXProject;
             buildConfigurationList = 100000000000000000000002;
             compatibilityVersion = "Xcode 16.0";
-            developmentRegion = zh_CN;
-            knownRegions = (zh_CN, en, Base);
+            developmentRegion = en;
+            knownRegions = (en, Base);
             mainGroup = 100000000000000000000003;
             productRefGroup = 100000000000000000000004;
             packageReferences = (300000000000000000000001);

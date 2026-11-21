@@ -1,7 +1,5 @@
 import AppKit
 import ConversionCore
-import ImageIO
-import UniformTypeIdentifiers
 
 enum PanelPhase: Equatable {
     case empty, detecting, ready, running, done, failed, cancelled
@@ -18,28 +16,90 @@ final class PanelModel: ObservableObject {
     @Published private(set) var stopping = false
     @Published private(set) var isSample = false
     @Published var busyNotice = false
+    @Published private(set) var jobs: [WorkflowJob]
+    @Published private(set) var favorites: [OutputFormat]
+    @Published private(set) var presets: [ConversionPreset]
+    @Published private(set) var outputDirectory: URL?
+    @Published private(set) var queuePaused: Bool
+    @Published private(set) var storageIssue: String?
+    @Published var jpegQuality: Double { didSet { persist() } }
+    @Published var contentOptions: ContentOptions { didSet { persist() } }
+
     var onDismiss: (() -> Void)?
-
     var isBusy: Bool { phase == .detecting || phase == .running }
+    var pendingCount: Int { jobs.filter { $0.status.isPending }.count }
+    var focusedJob: WorkflowJob? { jobs.first { $0.id == focusedID } }
 
-    private var task: Task<Void, Never>?
+    private var focusedID: UUID?
+    private var detecting: Task<Void, Never>?
+    private var worker: Task<Void, Never>?
     private var sampleURL: URL?
+    private let storeURL: URL?
+    private var lease: WorkflowLease?
+    private var shuttingDown = false
+
+    init(storeURL: URL? = nil) {
+        var stored = WorkflowStore()
+        var writableURL = storeURL
+        if let storeURL {
+            do {
+                lease = try WorkflowLease(for: storeURL)
+                stored = try WorkflowStore.load(storeURL)
+            } catch let error as CocoaError where error.code == .fileLocking {
+                storageIssue = "Another copy of Morph is saving activity. This session is temporary."
+                writableURL = nil
+            } catch {
+                lease = nil
+                storageIssue = "Morph could not read its saved activity. This session is temporary."
+                writableURL = nil
+            }
+        }
+        self.storeURL = writableURL
+        let receiptURL = writableURL.map(WorkflowReceipt.url(for:))
+        let receipt = receiptURL.flatMap(WorkflowReceipt.read)
+        var recovered = false
+        for index in stored.jobs.indices where [.running, .cancelling].contains(stored.jobs[index].status) {
+            recovered = true
+            if let receipt, receipt.job == stored.jobs[index].id, receipt.index == stored.jobs[index].outputs.count,
+               stored.jobs[index].inputs.indices.contains(receipt.index), receipt.wasDelivered {
+                stored.jobs[index].outputs.append(receipt.output)
+            }
+            if stored.jobs[index].outputs.count == stored.jobs[index].inputs.count {
+                stored.jobs[index].status = .completed
+                stored.jobs[index].finished = Date()
+            } else {
+                stored.jobs[index].status = .interrupted
+                stored.jobs[index].message = "Morph closed during export. Check the destination, then retry the remaining files."
+            }
+        }
+        jobs = stored.jobs
+        queuePaused = stored.paused || stored.jobs.contains { $0.status == .queued }
+        favorites = stored.favorites
+        presets = stored.presets
+        outputDirectory = stored.directory
+        jpegQuality = stored.jpegQuality
+        contentOptions = stored.contentOptions
+        if recovered {
+            trimHistory()
+            if persist(), let receiptURL { try? FileManager.default.removeItem(at: receiptURL) }
+        }
+    }
 
     func chooseFiles() {
-        guard !isBusy else { busyNotice = true; return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "选择"
-        panel.message = "选择要在本机转换的图片或单页 PDF"
+        panel.prompt = "Choose"
+        panel.message = "Choose images, PDFs or Word documents to convert."
         if panel.runModal() == .OK { receive(panel.urls) }
     }
 
     func receive(_ urls: [URL]) {
-        guard !isBusy else { busyNotice = true; return }
+        guard phase != .detecting else { busyNotice = true; return }
         guard !urls.isEmpty else { return }
         var seen = Set<URL>()
-        let inputs = urls.filter { seen.insert($0).inserted }
+        let inputs = urls.filter { seen.insert($0.standardizedFileURL).inserted }
+        focusedID = nil
         files = inputs
         formats = []
         outputs = []
@@ -48,138 +108,297 @@ final class PanelModel: ObservableObject {
         isSample = inputs.count == 1 && inputs.first == sampleURL
         detail = ""
         phase = .detecting
-        task = Task.detached(priority: .userInitiated) { [self] in
-            let engine = ConversionEngine()
+        detecting = Task.detached(priority: .userInitiated) { [self] in
             var common = Set(OutputFormat.allCases)
             var current = inputs[0]
             do {
                 for input in inputs {
                     current = input
                     try Task.checkCancellation()
-                    let allowed = try Self.access(input) { try engine.targets(for: input) }
+                    let allowed = try Self.access(input) { try Self.targets(for: input) }
                     common.formIntersection(allowed)
                 }
                 try Task.checkCancellation()
                 let choices = OutputFormat.allCases.filter(common.contains)
                 await detected(choices)
             } catch is CancellationError {
-                await finish(.cancelled)
+                await detectionFailed(.cancelled, "")
             } catch {
-                await finish(.failed, detail: "“\(current.lastPathComponent)” · \(error.localizedDescription)")
+                await detectionFailed(.failed, Self.message(for: error, source: current))
             }
         }
+    }
+
+    private nonisolated static func targets(for input: URL) throws -> [OutputFormat] {
+        let imageTargets = Result { try ConversionEngine().targets(for: input) }
+        let raster = (try? imageTargets.get()) ?? []
+        if raster.contains(.pdf) { return raster } // A still image already passed the raster decoder.
+        try Task.checkCancellation()
+        let documents: [OutputFormat]
+        do { documents = try ContentEngine().targets(for: input) }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            if !raster.isEmpty { return raster }
+            throw error
+        }
+        if !documents.isEmpty || !raster.isEmpty { return raster + documents }
+        return try imageTargets.get()
     }
 
     private func detected(_ choices: [OutputFormat]) {
-        if stopping {
-            finish(.cancelled)
-        } else if choices.isEmpty {
-            finish(.failed, detail: files.count == 1 ? "这个文件没有可用的目标格式。请选择 PNG、JPEG、HEIC 或单页 PDF。" : "这些文件没有共同的目标格式。请分开选择。")
-        } else {
-            formats = choices
-            finish(.ready)
+        if stopping { detectionFailed(.cancelled, ""); return }
+        if choices.isEmpty {
+            detectionFailed(.failed, "These files have no shared output format. Choose them separately.")
+            return
         }
+        formats = choices
+        phase = .ready
+        detecting = nil
+    }
+
+    private func detectionFailed(_ state: PanelPhase, _ message: String) {
+        phase = state
+        detail = message
+        stopping = false
+        detecting = nil
+    }
+
+    func outlinePreview() async throws -> [String] {
+        guard let input = files.first else { return [] }
+        let task = Task.detached(priority: .userInitiated) {
+            try Self.access(input) { try ContentEngine().outline(for: input) }
+        }
+        return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     func convert(to format: OutputFormat) {
-        guard phase == .ready, formats.contains(format) else { return }
-        let inputs = files
-        phase = .running
-        currentIndex = 0
-        task = Task.detached(priority: .userInitiated) { [self] in
-            let engine = ConversionEngine()
-            var current = inputs[0]
+        enqueue(format, directory: outputDirectory, quality: jpegQuality, options: contentOptions)
+    }
+
+    func apply(_ preset: ConversionPreset) {
+        enqueue(preset.format, directory: preset.directory, quality: preset.jpegQuality, options: preset.options)
+    }
+
+    private func enqueue(_ format: OutputFormat, directory: URL?, quality: Double, options: ContentOptions) {
+        guard phase == .ready, formats.contains(format), !shuttingDown else { return }
+        let job = WorkflowJob(inputs: files, format: format, directory: directory, jpegQuality: quality, options: options)
+        jobs.append(job)
+        focusedID = job.id
+        refreshSelection(job)
+        persist()
+        pump()
+    }
+
+    private func pump() {
+        guard !shuttingDown, worker == nil, !queuePaused,
+              let index = jobs.firstIndex(where: { $0.status == .queued }) else { return }
+        let job = jobs[index]
+        guard job.outputs.count < job.inputs.count else { return }
+        let input = job.inputs[job.outputs.count]
+        jobs[index].status = .running
+        refreshSelection(jobs[index])
+        let saved = persist()
+        let receiptURL = saved ? storeURL.map(WorkflowReceipt.url(for:)) : nil
+        worker = Task.detached(priority: .userInitiated) { [self] in
             do {
-                for (index, input) in inputs.enumerated() {
-                    current = input
-                    try Task.checkCancellation()
-                    await starting(index)
-                    let output = try Self.access(input) { try engine.convert(input, to: format) }
-                    await delivered(output)
+                try Task.checkCancellation()
+                let prepare: (@Sendable (URL, URL) throws -> Void)?
+                if let receiptURL {
+                    prepare = { staged, output in
+                        try WorkflowReceipt(job: job.id, index: job.outputs.count, staged: staged,
+                                            output: output).write(to: receiptURL)
+                    }
+                } else { prepare = nil }
+                let output = try LocalFileIO.$willPublish.withValue(prepare) {
+                    try Self.access(input) {
+                        try Self.access(job.directory) {
+                            if job.format.isContent {
+                                return try ContentEngine().convert(input, to: job.format, directory: job.directory, options: job.options)
+                            }
+                            return try ConversionEngine().convert(input, to: job.format, directory: job.directory, jpegQuality: job.jpegQuality)
+                        }
+                    }
                 }
-                await finish(.done)
+                await completedItem(job.id, output: output, failure: nil)
             } catch is CancellationError {
-                await finish(.cancelled)
+                await completedItem(job.id, output: nil, failure: nil)
             } catch {
-                await finish(.failed, detail: "“\(current.lastPathComponent)” · \(error.localizedDescription)")
+                await completedItem(job.id, output: nil, failure: Self.message(for: error, source: input))
             }
         }
     }
 
-    private nonisolated static func access<T>(_ input: URL, _ work: () throws -> T) rethrows -> T {
-        let scoped = input.startAccessingSecurityScopedResource()
-        defer { if scoped { input.stopAccessingSecurityScopedResource() } }
-        return try work()
+    private func completedItem(_ id: UUID, output: URL?, failure: String?) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        worker = nil
+        if let output { jobs[index].outputs.append(output) }
+        if jobs[index].outputs.count == jobs[index].inputs.count {
+            jobs[index].status = .completed
+        } else if shuttingDown {
+            jobs[index].status = .interrupted
+        } else if jobs[index].status == .cancelling || (output == nil && failure == nil) {
+            jobs[index].status = .cancelled
+        } else if let failure {
+            jobs[index].status = .failed
+            jobs[index].message = failure
+        } else {
+            jobs[index].status = .queued
+        }
+        refreshSelection(jobs[index])
+        if !jobs[index].status.isPending {
+            jobs[index].finished = Date()
+            trimHistory()
+        }
+        if persist(), let storeURL {
+            try? FileManager.default.removeItem(at: WorkflowReceipt.url(for: storeURL))
+        }
+        pump()
     }
 
-    private func starting(_ index: Int) { currentIndex = index }
+    private func refreshSelection(_ job: WorkflowJob) {
+        guard job.id == focusedID else { return }
+        outputs = job.outputs
+        currentIndex = min(job.outputs.count, job.inputs.count - 1)
+        stopping = job.status == .cancelling
+        detail = job.message
+        switch job.status {
+        case .queued, .running, .cancelling: phase = .running
+        case .failed, .interrupted: phase = .failed
+        case .completed: phase = .done
+        case .cancelled: phase = .cancelled
+        }
+    }
 
-    private func delivered(_ output: URL) { outputs.append(output) }
+    func cancel(_ id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
+        switch jobs[index].status {
+        case .running:
+            jobs[index].status = .cancelling
+            worker?.cancel()
+        case .queued:
+            jobs[index].status = .cancelled
+            jobs[index].finished = Date()
+        default: return
+        }
+        refreshSelection(jobs[index])
+        trimHistory()
+        persist()
+    }
 
-    private func finish(_ state: PanelPhase, detail message: String = "") {
-        detail = message
-        phase = state
-        stopping = false
-        task = nil
+    func retry(_ id: UUID) {
+        guard let index = jobs.firstIndex(where: { $0.id == id }), jobs[index].status.canRetry else { return }
+        jobs[index].status = .queued
+        jobs[index].finished = nil
+        jobs[index].message = ""
+        refreshSelection(jobs[index])
+        persist()
+        pump()
     }
 
     func cancelActiveWork() {
-        guard isBusy else { return }
-        stopping = true
-        task?.cancel()
+        if phase == .detecting {
+            stopping = true
+            detecting?.cancel()
+        } else if let focusedID { cancel(focusedID) }
+    }
+
+    func setQueuePaused(_ paused: Bool) {
+        queuePaused = paused
+        persist()
+        pump()
+    }
+
+    func toggleFavorite(_ format: OutputFormat) {
+        if favorites.contains(format) { favorites.removeAll { $0 == format } }
+        else { favorites.append(format) }
+        persist()
+    }
+
+    func chooseOutputDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Choose Folder"
+        panel.message = "Save future conversions in this folder."
+        if panel.runModal() == .OK { setOutputDirectory(panel.url) }
+    }
+
+    func setOutputDirectory(_ url: URL?) { outputDirectory = url; persist() }
+
+    func savePreset(named name: String, format: OutputFormat) {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        presets.append(ConversionPreset(name: name, format: format, directory: outputDirectory,
+                                        jpegQuality: jpegQuality, options: contentOptions))
+        persist()
+    }
+
+    func removePreset(_ id: UUID) { presets.removeAll { $0.id == id }; persist() }
+
+    func clearHistory() { jobs.removeAll { !$0.status.isPending }; persist() }
+
+    private func trimHistory() {
+        let finished = jobs.filter { !$0.status.isPending && $0.status != .interrupted }
+        guard finished.count > 40 else { return }
+        let oldest = finished.sorted { ($0.finished ?? $0.created) < ($1.finished ?? $1.created) }.dropLast(40)
+        let ids = Set(oldest.map(\.id))
+        if !ids.isEmpty { jobs.removeAll { ids.contains($0.id) } }
+    }
+
+    @discardableResult
+    private func persist() -> Bool {
+        guard let storeURL, lease != nil else { return false }
+        let store = WorkflowStore(jobs: jobs, paused: queuePaused, favorites: favorites, presets: presets,
+                                  directory: outputDirectory, jpegQuality: jpegQuality, contentOptions: contentOptions)
+        do { try store.save(to: storeURL); storageIssue = nil; return true }
+        catch {
+            storageIssue = "Activity could not be saved. Check the available space and folder permissions."
+            return false
+        }
+    }
+
+    private nonisolated static func access<T>(_ url: URL?, _ work: () throws -> T) rethrows -> T {
+        let scoped = url?.startAccessingSecurityScopedResource() ?? false
+        defer { if scoped { url?.stopAccessingSecurityScopedResource() } }
+        return try work()
+    }
+
+    private nonisolated static func message(for error: Error, source: URL) -> String {
+        let reason = (error as? LocalizedError)?.errorDescription ?? "Check that the file is readable and the destination folder is writable."
+        return "\(source.lastPathComponent) — \(reason)"
     }
 
     func escape() {
         if isBusy { cancelActiveWork() } else { onDismiss?() }
     }
 
+    func shutdown() {
+        shuttingDown = true
+        detecting?.cancel()
+        worker?.cancel()
+        persist()
+    }
+
+    func finishForTermination() async {
+        let currentWorker = worker
+        let currentDetection = detecting
+        shutdown()
+        await currentWorker?.value
+        await currentDetection?.value
+        persist()
+        lease = nil
+    }
+
     func trySample() {
-        guard !isBusy else { return }
+        guard phase != .detecting else { return }
         do {
             if let sampleURL, FileManager.default.fileExists(atPath: sampleURL.path) {
-                receive([sampleURL])
-                return
+                receive([sampleURL]); return
             }
             let url = try PanelSample.create()
             sampleURL = url
             receive([url])
-        } catch {
-            finish(.failed, detail: "无法创建本机样例。\(error.localizedDescription)")
-        }
-    }
-}
-
-/// A small, locally generated landscape. The sample and its derived files live together.
-private enum PanelSample {
-    static func create() throws -> URL {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("Morph-Sample-" + UUID().uuidString, isDirectory: true)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-        let url = directory.appendingPathComponent("山形样例.png")
-        let width = 320, height = 192
-        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                  bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        ctx.setFillColor(red: 0.98, green: 0.89, blue: 0.73, alpha: 1)
-        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
-        ctx.setFillColor(red: 0.91, green: 0.42, blue: 0.24, alpha: 1)
-        ctx.fillEllipse(in: CGRect(x: 206, y: 97, width: 58, height: 58))
-        for (peak, color) in [(CGPoint(x: 62, y: 120), CGColor(srgbRed: 0.32, green: 0.55, blue: 0.51, alpha: 1)),
-                              (CGPoint(x: 178, y: 92), CGColor(srgbRed: 0.12, green: 0.36, blue: 0.36, alpha: 1))] {
-            ctx.setFillColor(color)
-            ctx.move(to: CGPoint(x: peak.x - 160, y: 0))
-            ctx.addLine(to: peak)
-            ctx.addLine(to: CGPoint(x: peak.x + 160, y: 0))
-            ctx.fillPath()
-        }
-        guard let image = ctx.makeImage(),
-              let writer = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        CGImageDestinationAddImage(writer, image, nil)
-        guard CGImageDestinationFinalize(writer) else { throw CocoaError(.fileWriteUnknown) }
-        return url
+        } catch { detectionFailed(.failed, "The sample could not be created. Check your available disk space.") }
     }
 }

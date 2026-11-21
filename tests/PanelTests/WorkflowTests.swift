@@ -1,0 +1,259 @@
+import ConversionCore
+import CoreGraphics
+import Foundation
+import XCTest
+@testable import MorphApp
+
+@MainActor
+final class WorkflowTests: XCTestCase {
+    private func temporaryDirectory() throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Morph-Workflow-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        return directory
+    }
+
+    private func wait(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(10)
+        while !condition() && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(5)) }
+        XCTAssertTrue(condition(), "Timed out waiting for workflow state")
+    }
+
+    private func image(in folder: URL, named name: String) throws -> URL {
+        let generated = try PanelSample.create()
+        defer { try? FileManager.default.removeItem(at: generated.deletingLastPathComponent()) }
+        let input = folder.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: generated, to: input)
+        return input
+    }
+
+    func testPausedQueueRestoresFrozenPreferencesAndRealFiles() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try image(in: folder, named: "City study.png")
+        let destination = folder.appendingPathComponent("Team exports")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        let store = folder.appendingPathComponent("private/workflow-v1.json")
+        let first = PanelModel(storeURL: store)
+        first.setQueuePaused(true)
+        first.setOutputDirectory(destination)
+        first.jpegQuality = 0.65
+        first.toggleFavorite(.jpeg)
+        first.savePreset(named: "Team review", format: .jpeg)
+        first.receive([file])
+        try await wait { first.phase == .ready }
+        first.convert(to: .jpeg)
+        first.setOutputDirectory(nil)
+        first.jpegQuality = 1
+        first.receive([file])
+        try await wait { first.phase == .ready }
+        first.convert(to: .pdf)
+        XCTAssertEqual(first.pendingCount, 2)
+        await first.finishForTermination()
+
+        let reopened = PanelModel(storeURL: store)
+        XCTAssertTrue(reopened.queuePaused)
+        XCTAssertEqual(reopened.pendingCount, 2)
+        XCTAssertEqual(reopened.favorites, [.jpeg])
+        let preset = try XCTUnwrap(reopened.presets.first)
+        XCTAssertEqual(preset.jpegQuality, 0.65)
+        reopened.setQueuePaused(false)
+        try await wait { reopened.pendingCount == 0 }
+        XCTAssertEqual(reopened.jobs.map(\.status), [.completed, .completed])
+        XCTAssertEqual(reopened.jobs[0].outputs.first?.deletingLastPathComponent().path, destination.path)
+        XCTAssertEqual(reopened.jobs[1].outputs.first?.deletingLastPathComponent().path, folder.path)
+        reopened.receive([file])
+        try await wait { reopened.phase == .ready }
+        reopened.apply(preset)
+        try await wait { reopened.phase == .done }
+        let result = try XCTUnwrap(reopened.outputs.first)
+        XCTAssertEqual(result.lastPathComponent, "City study (2).jpg")
+        XCTAssertTrue(try ConversionEngine().targets(for: result).contains(.png))
+        XCTAssertEqual(reopened.jobs.last?.jpegQuality, 0.65)
+        let attrs = try FileManager.default.attributesOfItem(atPath: store.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.uint16Value, 0o600)
+        reopened.clearHistory()
+        reopened.removePreset(preset.id)
+        XCTAssertTrue(try WorkflowStore.load(store).jobs.isEmpty)
+        XCTAssertTrue(try WorkflowStore.load(store).presets.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: result.path))
+    }
+
+    func testPauseAfterCurrentFileThenCancelAndRetryRemaining() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try image(in: folder, named: "one.png")
+        let second = try image(in: folder, named: "two.png")
+        let model = PanelModel()
+        model.receive([first, second])
+        try await wait { model.phase == .ready }
+        model.convert(to: .jpeg)
+        model.setQueuePaused(true)
+        try await wait { model.jobs.first?.status == .queued && model.outputs.count == 1 }
+        let id = try XCTUnwrap(model.focusedJob?.id)
+        model.cancel(id)
+        XCTAssertEqual(model.phase, .cancelled)
+        model.retry(id)
+        model.setQueuePaused(false)
+        try await wait { model.phase == .done }
+        XCTAssertEqual(model.outputs.count, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("one (2).jpg").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+    }
+
+    func testNewSelectionDuringExportGetsItsOwnJobAndPreservesFirstOutput() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try image(in: folder, named: "First.png")
+        let second = try image(in: folder, named: "Second.png")
+        let model = PanelModel()
+        model.receive([first])
+        try await wait { model.phase == .ready }
+        model.convert(to: .jpeg)
+        model.receive([second])
+        try await wait { model.phase == .ready }
+        model.convert(to: .pdf)
+        try await wait { model.pendingCount == 0 }
+        XCTAssertEqual(model.outputs.map(\.lastPathComponent), ["Second.pdf"])
+        XCTAssertEqual(model.jobs.map(\.outputs).flatMap { $0 }.map(\.lastPathComponent), ["First.jpg", "Second.pdf"])
+    }
+
+    func testFailureRetrySingleMissingInputAndInterruptedShutdown() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let first = try image(in: folder, named: "First.png")
+        let store = folder.appendingPathComponent("session.json")
+        let saved = try Data(contentsOf: first)
+        let model = PanelModel(storeURL: store)
+        model.receive([first])
+        try await wait { model.phase == .ready }
+        try FileManager.default.removeItem(at: first)
+        model.convert(to: .jpeg)
+        try await wait { model.phase == .failed }
+        try saved.write(to: first)
+        let id = try XCTUnwrap(model.focusedJob?.id)
+        model.retry(id)
+        try await wait { model.phase == .done }
+        XCTAssertEqual(model.outputs.count, 1)
+
+        let files = try (0..<12).map { index in
+            let target = folder.appendingPathComponent("batch-\(index).png")
+            try saved.write(to: target)
+            return target
+        }
+        model.receive(files)
+        try await wait { model.phase == .ready }
+        model.convert(to: .jpeg)
+        await model.finishForTermination()
+        let reopened = PanelModel(storeURL: store)
+        let interrupted = try XCTUnwrap(reopened.jobs.last)
+        XCTAssertEqual(interrupted.status, .interrupted)
+        XCTAssertTrue(interrupted.outputs.count <= 1)
+        for url in files { XCTAssertEqual(try Data(contentsOf: url), saved) }
+        XCTAssertFalse(try FileManager.default.contentsOfDirectory(atPath: folder.path).contains { $0.hasPrefix(".morph-") })
+    }
+
+    func testContentSizeLimitKeepsSinglePageRasterFormats() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let image = try image(in: folder, named: "leaf.png")
+        let pdf = try ConversionEngine().convert(image, to: .pdf)
+        // Extend the whitespace before xref. All object offsets stay valid; update the xref pointer.
+        var data = try Data(contentsOf: pdf)
+        let pointer = try XCTUnwrap(data.range(of: Data("startxref".utf8), options: .backwards))
+        let trailer = try XCTUnwrap(String(data: data[pointer.upperBound...], encoding: .ascii))
+        let xref = try XCTUnwrap(trailer.split(whereSeparator: \.isWhitespace).first.flatMap { Int($0) })
+        let padding = Data(repeating: 32, count: 48 * 1024 * 1024)
+        data.replaceSubrange(pointer.upperBound..., with: Data("\n\(xref + padding.count)\n%%EOF\n".utf8))
+        data.insert(contentsOf: padding, at: xref)
+        try data.write(to: pdf)
+        let model = PanelModel()
+        model.receive([pdf])
+        try await wait { !model.isBusy }
+        XCTAssertEqual(model.phase, .ready)
+        XCTAssertEqual(Set(model.formats), [.png, .jpeg])
+    }
+
+    func testRecoveryClaimsOnlyTheExactPublishedFileAcrossCrashWindow() throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = try image(in: folder, named: "Snapshot.png")
+        for replaced in [false, true] {
+            let store = folder.appendingPathComponent("case-\(replaced)/workflow.json")
+            let job = WorkflowJob(inputs: [file], format: .jpeg, directory: nil, jpegQuality: 0.9,
+                                  options: .init(), status: .running)
+            // Recreate a process exit after exclusive publication and before the queue save.
+            try WorkflowStore(jobs: [job]).save(to: store)
+            let receipt = WorkflowReceipt.url(for: store)
+            let output = try LocalFileIO.$willPublish.withValue({ staged, output in
+                try WorkflowReceipt(job: job.id, index: 0, staged: staged, output: output).write(to: receipt)
+            }) {
+                try ConversionEngine().convert(file, to: .jpeg)
+            }
+            if replaced { try Data("A different file".utf8).write(to: output, options: .atomic) }
+            let recovered = PanelModel(storeURL: store)
+            XCTAssertEqual(recovered.jobs.first?.status, replaced ? .interrupted : .completed)
+            XCTAssertEqual(recovered.jobs.first?.outputs, replaced ? [] : [output])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: receipt.path))
+        }
+    }
+
+    func testHistoryLimitPreservesPendingAndInterruptedJobs() throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = folder.appendingPathComponent("workflow.json")
+        let file = folder.appendingPathComponent("fixture.png")
+        func job(_ status: JobStatus) -> WorkflowJob {
+            WorkflowJob(inputs: [file], format: .jpeg, directory: nil, jpegQuality: 0.9, options: .init(), status: status)
+        }
+        let active = job(.queued), old = job(.interrupted)
+        let toCancel = (0..<45).map { _ in job(.queued) }
+        try WorkflowStore(jobs: [active, old] + toCancel, paused: true).save(to: store)
+        let model = PanelModel(storeURL: store)
+        for queued in toCancel { model.cancel(queued.id) }
+        XCTAssertEqual(model.jobs.count, 42)
+        XCTAssertTrue(model.jobs.contains { $0.id == old.id })
+        XCTAssertTrue(model.jobs.contains { $0.id == active.id })
+        XCTAssertTrue(model.jobs.contains { $0.id == toCancel.last?.id })
+        let secondInstance = PanelModel(storeURL: store)
+        XCTAssertNotNil(secondInstance.storageIssue)
+        secondInstance.clearHistory()
+        XCTAssertEqual(try WorkflowStore.load(store).jobs.count, 42)
+    }
+
+    func testRevokedDestinationFailsSafelyAndRecoversWhenAccessReturns() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = try image(in: folder, named: "Access.png")
+        let original = try Data(contentsOf: input)
+        let destination = folder.appendingPathComponent("Exports")
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: destination.path)
+        let model = PanelModel()
+        model.setOutputDirectory(destination)
+        model.receive([input])
+        try await wait { model.phase == .ready }
+        model.convert(to: .jpeg)
+        try await wait { !model.isBusy }
+        XCTAssertEqual(model.phase, .failed)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: destination.path).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: destination.path)
+        let id = try XCTUnwrap(model.focusedJob?.id)
+        model.retry(id)
+        try await wait { model.phase == .done }
+        XCTAssertEqual(model.outputs.count, 1)
+        XCTAssertEqual(try Data(contentsOf: input), original)
+    }
+
+    func testUnreadableJournalIsPreserved() throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("workflow.json")
+        let original = Data("incomplete fixture".utf8)
+        try original.write(to: url)
+        let model = PanelModel(storeURL: url)
+        XCTAssertNotNil(model.storageIssue)
+        model.toggleFavorite(.jpeg)
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+}

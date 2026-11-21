@@ -5,33 +5,47 @@ import ImageIO
 import PDFKit
 import UniformTypeIdentifiers
 
-public enum OutputFormat: String, CaseIterable, Sendable {
-    case jpeg, png, pdf
+public enum OutputFormat: String, CaseIterable, Codable, Sendable {
+    case jpeg, png, pdf, markdown, pptx, opml
 
     fileprivate var type: UTType {
         switch self {
         case .jpeg: return .jpeg
         case .png: return .png
         case .pdf: return .pdf
+        case .markdown, .pptx, .opml: return UTType(filenameExtension: pathExtension) ?? .data
         }
     }
-    fileprivate var pathExtension: String { self == .jpeg ? "jpg" : rawValue }
+    public var pathExtension: String {
+        switch self {
+        case .jpeg: "jpg"
+        case .markdown: "md"
+        default: rawValue
+        }
+    }
+
+    public var isContent: Bool {
+        switch self {
+        case .markdown, .pptx, .opml: true
+        case .jpeg, .png, .pdf: false
+        }
+    }
 }
 
 enum ConversionError: LocalizedError {
     case file, unsupported, damaged, size, pages, locked, encoding, validation, delivery(Int32)
     var errorDescription: String? {
         switch self {
-        case .file: return "请选择可读取的本地普通文件。符号链接和文件夹无法转换。"
-        case .unsupported: return "支持 PNG、JPEG、HEIC 和单页 PDF。请选择其他文件或目标格式。"
-        case .damaged: return "文件不完整，或系统无法解码其内容。"
-        case .size: return "文件超出转换限制（128 MiB、5000 万像素或单边 32000 像素）。"
-        case .pages: return "请选择单页 PDF 或静态图片；多页和多帧文件需先拆分。"
-        case .locked: return "PDF 受密码或复制权限保护。"
-        case .encoding: return "无法写入完整输出。请检查目录写入权限和剩余空间。"
-        case .validation: return "生成文件未通过重新打开验证。"
+        case .file: return "Choose a readable local file. Folders and symbolic links cannot be converted."
+        case .unsupported: return "This file cannot be converted to the selected format."
+        case .damaged: return "This file is incomplete or could not be decoded."
+        case .size: return "This file exceeds the conversion limits (128 MiB, 50 megapixels or 32,000 pixels per side)."
+        case .pages: return "Choose a single-page PDF or a still image for this format."
+        case .locked: return "This PDF is protected. Choose an unlocked copy with copying allowed."
+        case .encoding: return "The output could not be written. Check the destination folder and available space."
+        case .validation: return "The exported file could not be verified. No copy was saved."
         case let .delivery(code):
-            return "无法在原目录安全保存（\(String(cString: strerror(code)))）。请将文件移至可写入的本地文件夹。"
+            return "Could not save the copy (system error \(code)). Choose a writable destination folder."
         }
     }
 }
@@ -50,44 +64,25 @@ public struct ConversionEngine: FileConverting {
 
     /// Blocking. Run off the main thread and cancel the task to stop before publication.
     public func convert(_ input: URL, to format: OutputFormat) throws -> URL {
+        try convert(input, to: format, directory: nil)
+    }
+
+    public func convert(_ input: URL, to format: OutputFormat, directory: URL?, jpegQuality: Double = 0.9) throws -> URL {
+        guard jpegQuality.isFinite, (0...1).contains(jpegQuality) else { throw ConversionError.encoding }
         let source = try source(for: input)
         guard source.targets.contains(format) else { throw ConversionError.unsupported }
         try Task.checkCancellation()
         let image = try source.pixels()
         try Task.checkCancellation()
-        let directory = input.deletingLastPathComponent()
-        let scratch = directory.appendingPathComponent(".morph-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false,
-                                               attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        let staged = scratch.appendingPathComponent("render.\(format.pathExtension)")
-        try Self.encode(image, as: format, into: staged)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
-        try Task.checkCancellation()
-        try Self.verify(staged, format: format, width: image.width, height: image.height)
-        return try Self.publish(staged, beside: input, as: format)
+        return try LocalFileIO.publish(input: input, directory: directory, fileExtension: format.pathExtension) { staged in
+            try Self.encode(image, as: format, into: staged, jpegQuality: jpegQuality)
+            try Task.checkCancellation()
+            try Self.verify(staged, format: format, width: image.width, height: image.height)
+        }
     }
 
     private func source(for url: URL) throws -> ConversionSource {
-        try Task.checkCancellation()
-        // Pin the opened file. A renamed input, directory, FIFO or link cannot redirect decoding.
-        guard url.isFileURL, url.host(percentEncoded: false).map({ $0.isEmpty || $0 == "localhost" }) ?? true,
-              !url.path.contains("\0") else { throw ConversionError.file }
-        let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw ConversionError.file }
-        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        defer { try? handle.close() }
-        var info = stat()
-        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { throw ConversionError.file }
-        let limit = 128 * 1024 * 1024
-        guard info.st_size <= limit else { throw ConversionError.size }
-        guard info.st_size > 0 else { throw ConversionError.damaged }
-        var data = Data()
-        while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
-            try Task.checkCancellation()
-            guard data.count + chunk.count <= limit else { throw ConversionError.size }
-            data.append(chunk)
-        }
+        let data = try LocalFileIO.read(url)
         if data.starts(with: "%PDF-".utf8) {
             guard let pdf = PDFDocument(data: data) else { throw ConversionError.damaged }
             guard !pdf.isEncrypted, pdf.allowsCopying else { throw ConversionError.locked }
@@ -113,7 +108,7 @@ public struct ConversionEngine: FileConverting {
         return .image(image, identifier, try PixelSize(width: w, height: h))
     }
 
-    private static func encode(_ image: CGImage, as format: OutputFormat, into url: URL) throws {
+    private static func encode(_ image: CGImage, as format: OutputFormat, into url: URL, jpegQuality: Double) throws {
         var bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         if format == .pdf {
             guard let context = CGContext(url as CFURL, mediaBox: &bounds, nil) else { throw ConversionError.encoding }
@@ -127,7 +122,7 @@ public struct ConversionEngine: FileConverting {
         else { throw ConversionError.encoding }
         var options = [CFString: Any]()
         if format == .jpeg {
-            options[kCGImageDestinationLossyCompressionQuality] = 0.90
+            options[kCGImageDestinationLossyCompressionQuality] = jpegQuality
             options[kCGImageDestinationBackgroundColor] = CGColor(gray: 1, alpha: 1)
         }
         CGImageDestinationAddImage(destination, image, options as CFDictionary)
@@ -154,21 +149,7 @@ public struct ConversionEngine: FileConverting {
         }
     }
 
-    private static func publish(_ staged: URL, beside input: URL, as format: OutputFormat) throws -> URL {
-        let directory = input.deletingLastPathComponent()
-        let base = input.deletingPathExtension().lastPathComponent
-        for index in 1...10_000 {
-            try Task.checkCancellation()
-            let suffix = (index == 1 ? "" : " (\(index))") + "." + format.pathExtension
-            var stem = base
-            while stem.utf8.count + suffix.utf8.count > 255 { stem.removeLast() }
-            let url = directory.appendingPathComponent((stem.isEmpty ? "Morph" : stem) + suffix)
-            if renamex_np(staged.path, url.path, UInt32(RENAME_EXCL)) == 0 { return url }
-            let failure = errno
-            guard failure == EEXIST else { throw ConversionError.delivery(failure) }
-        }
-        throw ConversionError.delivery(EEXIST)
-    }
+
 }
 
 private struct PixelSize {
@@ -196,7 +177,7 @@ private enum ConversionSource {
         let candidates: [OutputFormat]
         switch self {
         case let .image(_, identifier, _):
-            candidates = OutputFormat.allCases.filter { $0.type.identifier != identifier }
+            candidates = [OutputFormat.jpeg, .png, .pdf].filter { $0.type.identifier != identifier }
         case .page: candidates = [.png, .jpeg]
         }
         return candidates.filter { $0 == .pdf || writable.contains($0.type.identifier) }
