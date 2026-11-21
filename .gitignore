@@ -1,0 +1,41 @@
+# macOS / Xcode
+.DS_Store
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+.build/
+.swiftpm/
+*.ipa
+*.dmg
+*.app/
+*.xcarchive/
+*.mobileprovision
+
+# secrets and signing
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.pem
+*.key
+*.cer
+*.pfx
+*.keystore
+secrets/
+credentials/
+
+# generated and sensitive data
+*.log
+*.tmp
+*.swp
+*.bak
+output/
+outputs/
+artifacts/
+private/
+user-files/
+node_modules/
+.venv/
+__pycache__/
