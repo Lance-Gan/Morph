@@ -49,3 +49,6 @@ Only the existing development branch receives normal fast-forward pushes. Local 
 | Native petals and visual/input checks | `45e34f6542a0e09142ce8b762500896f072b704f` (remote verified) |
 | T06 editable content and independent rendering | `d8e74c8e7e17b33e3f7998cad813a8b6a9564727` (remote verified) |
 | T07 native quality and performance | `c4f95e357d7b793ea501e37e8acfa58b2df175da` (remote verified) |
+| T08 universal app and development installer | `a75c3bcbb596f096c9b88f91b8b9de97f9a52810` (remote verified) |
+
+Archived T08 commit `a75c3bc` also rebuilt as a universal Release from a clean temporary tree, passed strict code-sign verification, and repeated all 41 strict tests successfully. The source, sample screenshots and QA instructions can be recovered from the private branch. [Clean rebuild evidence](TESTING.md)
