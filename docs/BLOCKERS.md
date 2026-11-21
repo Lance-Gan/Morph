@@ -11,3 +11,10 @@ T02 时 Git HTTPS 出现一次 75 秒连接超时和一次低速中断，远程�
 T04（0a1ed2f）提交后再次遇到 Git 传输间歇性中断。三次普通 push 分别在 25 秒低速阈值、75 秒建立 TCP 连接、60 秒总超时后退出。最后一次对刚返回 HTTPS 401 的 github.com 端点使用临时 8 MiB POST 缓冲且保留 TLS 校验。此时 REST 实查远端仍为 T03 的 2ba573a60ecd0c7968784339b920b919ade7df2f。最新同步结果以 STATUS 或交付说明的远端 SHA 为准。恢复时确认同一远端仍为 PRIVATE、分支可快进，再执行普通推送。
 
 同日恢复：最终普通 push 退出 0，远程从 2ba573a 快进到 ea2391a，包含 T04 全部源码与验收记录。已通过 GitHub REST 核对完整 SHA，见 STATUS。当前没有 GitHub 人工阻塞。
+
+## v3 transport record
+The first push of the English v3 baseline documentation timed out on Git HTTPS. The verified T04 baseline was already present at the same SHA on both sides. Local development continued; see STATUS for the latest independently checked remote tip.
+
+The first T05 and petal checkpoints were subsequently confirmed at the private remote. The first T06 transport attempt timed out. Independent anonymous probes of the same official endpoint returned HTTP 401 over the reachable address family and timed out over the other. Retried the normal Git operation with a command-scoped address-family choice. See STATUS for the verified tip.
+
+The system did not grant accessibility API access to the isolated XCTest process. The existing native desktop controller could inspect Morph and Keynote controls. Global VoiceOver speech, physical dual displays, older macOS and Intel hardware were not available in this session. [Coverage and next steps](ROADMAP.md)

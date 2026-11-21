@@ -15,3 +15,13 @@ Finder 服务支持直接右键、多选和保持原有默认打开应用；“�
 - **实施**：将样例结果的目录改为「临时文件夹 · Morph 样例」，完整地址可悬停查看；请求取消后显示「正在取消」，发布成功的项保留；运行中收到新选择给出提示。UI 与核心均保留实际提交边界。
 - **取舍**：加入进度百分比需要编码器提供可靠进度，当前使用忙碌指示及真实文件计数。自动把第二组选择排队会引入 T05 的调度语义，本阶段先显式反馈。
 - **验证**：本机隐藏 AppKit 窗口渲染并检查 `build/UIQA/empty-light.png`、`targets-light.png`、`targets-dark.png`、`result-light.png`，内容仅含程序生成的样例。独立面板测试 5/5 通过（含真实窗口分派数字键 1 并生成 JPEG），四图复现入口为 `MORPH_PANEL_CAPTURE_DIR="$PWD/build/UIQA/captures" swift test --filter PanelRenderTests`。日志 `build/UIQA/panel-tests.log`。前台 Finder、键盘与辅助功能证据以 [测试记录](TESTING.md) 为准。
+
+## Morph 0.2 product reviews
+
+| Review | Change made and how it was checked |
+| --- | --- |
+| T05 | A crash between atomic output publication and activity persistence could create duplicates on retry. A file-identity receipt now reconciles this interval, while unrelated replacements are preserved. Regression tests cover both cases. [Workflow](WORKFLOW.md) |
+| Petals | Early geometry put targets farther from the file. The finished ring shortens the horizontal and vertical travel. A native pointer test also caught lost drag releases. Local AppKit tracking now verifies one action on release and zero on return to the center. English action labels and the compact list were inspected at actual window size. [Comparison and captures](UX_RESEARCH.md) |
+| T06 | Object-count checks alone missed a table an independent editor rendered empty. Corrected its DrawingML namespace. The final deck shows the numeric cells, an independent chart and multilingual text. An independent editor changed the title, a cell and the chart series before rendering again. [Content QA](CONTENT_CONVERSION.md) |
+| T07 | Batch throughput originally measured an in-memory model. The final tests exercise a private filesystem journal, validate saved outputs and sample idle CPU, memory and descriptors. Window-level keyboard input measures when a format is actionable. [Performance measurements](QA_WORKFLOW_V3.md) |
+| T08 | A deployment dry run caught the architecture-check argument order and development paths in the Release symbol table. Corrected both, inspected the mounted bundle, and launched an installed copy with the image removed. [Install QA](INSTALL_QA.md) |

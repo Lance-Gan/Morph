@@ -1,3 +1,25 @@
+# Morph 0.2 verification
+
+The current Release app and disk image are local development builds for macOS. The results below cover one Apple Silicon Mac in a logged-in graphical session. Each capture contains only generated project material.
+
+| Check | Result and evidence |
+| --- | --- |
+| T04 baseline | Archived commit `5ee7eab` built natively. All 19 original tests passed again. Local logs `build/evidence/v3-baseline-build.log` and `v3-baseline-tests.log`. |
+| Finder service and real outputs | Selected two synthetic HEIC files in Finder and chose **Convert with Morph**. The menu showed two files, JPEG, PNG, PDF and Preview. Quick Look opened Coast Study.heic and offered its next item. Selecting JPEG saved two files. **Show in Finder**, then **Open With → Morph** on Coast Study.jpg, then PDF produced a one-page PDF. Independent checks reopened both 64 × 32 JPEGs and the 64 × 32 pt PDF. Both HEIC files matched the fixture byte for byte. Local log `build/evidence/v3-finder-verification.log`, exit 0. |
+| Word from Finder to Keynote | On a synthetic .docx, Finder Services offered Slides, Markdown and Outline. The slides sheet showed Studio, Standard, and the headings Quarterly findings, Measurements and Résultats. **Export slides** saved a numbered PPTX. Keynote opened that four-slide fixture and exposed the title and body as separate, editable text boxes. Independent editing and rendering of the final five-slide chart specimen is recorded in [Document conversion](CONTENT_CONVERSION.md). |
+| Queue and recovery | Nine workflow tests include crash recovery at atomic publication, permission loss, duplicate filenames, pause, retry and isolated settings. [Workflow report](WORKFLOW.md) |
+| Input and appearance | Native keyboard, Escape, directional drag, drag cancellation, menu-bar reopen, Quick Look and light/dark captures. Geometry tests include clamped negative and positive display coordinates. [Interaction research and evidence](UX_RESEARCH.md) |
+| Runtime and regression | Full SwiftPM suite with native-window captures, OCR, a persistent journal, repeated batches, CPU, descriptors, RSS and latency measurements. [Mac QA report](QA_WORKFLOW_V3.md) |
+| Install and launch | Verified a freshly built universal Release image, copied the app into a fresh Applications folder, unmounted the image and opened the installed copy. [Install QA and checksum](INSTALL_QA.md) |
+
+## Repeat the Finder check
+
+From the project root, run `./scripts/build.sh` and launch `build/Morph.app` once. Run `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift scripts/finder-check.swift prepare` and open the printed directory in Finder. Select both HEIC files, follow the Finder steps above and run `xcrun swift scripts/finder-check.swift verify "<printed directory>"`. Each run creates a separate folder. Window images for the English interface appear in [the design report](UX_RESEARCH.md).
+
+The machine had one Retina display. Physical multi-display transitions, Intel execution, macOS 14 runtime, spoken VoiceOver and multi-hour continuous use remain open coverage items. The optional system shortcut is assigned by the user in System Settings. Morph’s desktop controls read real Finder file URLs without a global mouse hook.
+
+## Earlier T01–T04 acceptance record
+
 # Morph 本机验收
 2026-11-22 · macOS 26.6.1 (25G76) · Apple Silicon · Xcode 26.2 (17C52) / Swift 6.2.3。所有测试输入均为合成文件。原始日志和窗口截图留在忽略的 build/ 下。
 ## T01

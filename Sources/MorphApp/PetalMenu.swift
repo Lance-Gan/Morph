@@ -136,10 +136,12 @@ private struct SourceArtwork: View {
                 let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 80, height: 60),
                                                             scale: 2, representationTypes: .all)
                 let thumbnails = QLThumbnailGenerator.shared
+                let cancel: @MainActor @Sendable () -> Void = { thumbnails.cancel(request) }
                 let result = try? await withTaskCancellationHandler {
-                    try await thumbnails.generateBestRepresentation(for: request)
+                    try Task.checkCancellation()
+                    return try await thumbnails.generateBestRepresentation(for: request)
                 } onCancel: {
-                    thumbnails.cancel(request)
+                    Task { @MainActor in cancel() }
                 }
                 if !Task.isCancelled { image = result?.nsImage ?? NSWorkspace.shared.icon(forFile: url.path) }
             }

@@ -8,14 +8,14 @@
 | T02 | VERIFIED | FinderQA 中实选单份、两份 HEIC，右键服务后窗口分别显示 1、2 及正确文件名 |
 | T03 | VERIFIED | 内核最终 12 项 XCTest 通过。九条路线、文件级验证及边界见 CONVERSION_MATRIX |
 | T04 | VERIFIED | 最终包实操 Finder 服务（2 HEIC → 2 JPEG）与打开方式（JPEG → PDF）。独立复读输出及比对原件通过，整体 19 项测试全绿 |
-| T05 | IN_PROGRESS | v3 已授权英文文件工作流、玻璃花瓣与队列 |
-| T06 | IN_PROGRESS | 本地文档提取与可编辑导出 |
-| T07 | IN_PROGRESS | 原生交互、辅助功能、压力与性能验收 |
-| T08 | IN_PROGRESS | 英文安装说明、打包与登录桌面安装验收 |
+| T05 | VERIFIED | 英文工作流、预览、可恢复队列、预设、历史和目标文件夹；九项工作流回归通过。[工作流](WORKFLOW.md) |
+| T06 | VERIFIED | PDF/DOCX → PPTX、Markdown、OPML；Vision 真实 OCR。五项文档回归，独立修改标题、表格、图表并重开渲染。[文档验收](CONTENT_CONVERSION.md) |
+| T07 | VERIFIED | 41 项实机测试全通过，Swift 警告按错误处理；真实 Finder、Quick Look、键盘与拖动，深浅色窗口截图。覆盖边界见 [质量报告](QA_WORKFLOW_V3.md)。 |
+| T08 | VERIFIED | 通用本地开发包，实际从 DMG 安装、弹出后启动、卸载测试副本并恢复项目 app。当前 SHA-256 见 [安装报告](INSTALL_QA.md)。 |
 
 ## 可交付物与验收边界
 
-本机运行 `build/Morph.app`，可移植开发包 `build/Morph-debug.zip`。构建及安装见 README，验收命令、退出码、证据文件及摘要见 [TESTING.md](TESTING.md)。本轮实际运行于一块显示器的 Apple Silicon Mac；未实测项包括实际双屏、VoiceOver 语音、系统 Reduce Motion 开关、Intel 和 macOS 14 硬件环境。后续工作见 ROADMAP。
+当前交付为 Morph 0.2.0（build 2）的 `build/Morph.app`、`build/Morph-0.2.0-macOS-dev.dmg` 与 `build/Morph-dev.zip`。三个副本的应用文件逐字节相同。英文安装和使用说明见 [README](../README.md)。真实 Finder 验收、生成文件、构建与复测命令见 [TESTING](TESTING.md)。实际设备为单显示器 Apple Silicon Mac。Intel 和 macOS 14 实机、物理双屏、VoiceOver 朗读和多小时运行仍待验证。后续见 [路线图](ROADMAP.md)。
 
 ## 经 GitHub 回读的开发分支提交
 
@@ -37,3 +37,14 @@ T04 的 Git 归档独立构建并通过全部 19 项测试。GitHub 传输超时
 本地 T04 基线标签 `morph-t04-baseline` 和私有远程均经核实指向 `5ee7eab6c6704e6a8f6e8035d72626be48ef4edf`。
 
 对该提交使用 git archive 独立重建：Xcode 构建成功，19 项 XCTest 再次通过。详见本机 `build/evidence/v3-baseline-build.log`、`v3-baseline-tests.log`。
+
+## Morph 0.2 private branch receipts
+
+Only the existing development branch receives normal fast-forward pushes. Local delivery artifacts and raw QA logs stay outside Git. The last independently verified tip and chronological push receipts are stored in `build/evidence/github-ref.txt` and `build/evidence/v3-private-sync.tsv`.
+
+| Milestone | Git commit |
+| --- | --- |
+| T04 baseline documentation | `103f604` (included in the T05 fast-forward) |
+| T05 working app and queue | `5982aef3a8ca6d3dd84527bb3b903cbfd83cec44` (remote verified) |
+| Native petals and visual/input checks | `45e34f6542a0e09142ce8b762500896f072b704f` (remote verified) |
+| T06 editable content and independent rendering | `d8e74c8e7e17b33e3f7998cad813a8b6a9564727` (remote verified) |
