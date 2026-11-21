@@ -24,5 +24,7 @@
 | T01 | `235c4d70cc74b43435a9a4be96a7daa1a49e90a1` |
 | T02 | `e84cb42c701ee67666cd12904fa6d2e14b40aa0e` |
 | T03 | `2ba573a60ecd0c7968784339b920b919ade7df2f` |
+| T04 | `0a1ed2fec970d0dad253dbcd2c469fcf36f8af83`，随验收记录一起快进到达远端 |
+| 验收记录 | `ea2391acf52b5d18141bfbd2f2818b1aeee8ea9b`，普通 push 退出 0，已由 GitHub REST 回读 |
 
-T04 本地里程碑为 `0a1ed2fec970d0dad253dbcd2c469fcf36f8af83`。该提交的 Git 归档独立构建并通过全部 19 个测试。前三次 T04 推送遇到传输超时，最终验收记录提交前，GitHub API 回读的分支最新 SHA 是上表 T03。传输细节见 [BLOCKERS.md](BLOCKERS.md)。使用 `git status -sb` 对照开发分支，实时远程状态可用 `gh api repos/Lance-Gan/Morph/git/ref/heads/codex/t01-t04-autonomous --jq .object.sha` 核实。
+T04 的 Git 归档独立构建并通过全部 19 项测试。GitHub 传输超时已恢复。最近一次回读的完整分支 SHA 另存本机 `build/evidence/github-ref.txt`，可通过 `gh api repos/Lance-Gan/Morph/git/ref/heads/codex/t01-t04-autonomous --jq .object.sha` 独立核实。
