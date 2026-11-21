@@ -61,5 +61,7 @@
 			<dict/>
 		</dict>
 	</array>
+	<key>CFBundleIconFile</key>
+	<string>Morph.icns</string>
 </dict>
 </plist>

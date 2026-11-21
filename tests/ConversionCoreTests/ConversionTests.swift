@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 import XCTest
 import ConversionCore
@@ -108,6 +109,70 @@ final class ConversionTests: XCTestCase {
                 if type == .png { try checkPattern(pixels) }
                 XCTAssertEqual(try Data(contentsOf: url), original)
             }
+        }
+    }
+
+    func testTruncatedStreamsAreRejectedBeforeOfferingTargets() throws {
+        try withDirectory { dir in
+            for type in [UTType.png, .jpeg] {
+                let file = dir.appendingPathComponent("partial." + type.preferredFilenameExtension!)
+                try makeImage(type, at: file)
+                let full = try Data(contentsOf: file)
+                try full.dropLast(35).write(to: file)
+                XCTAssertThrowsError(try engine.targets(for: file))
+                XCTAssertThrowsError(try engine.convert(file, to: .pdf))
+                XCTAssertEqual(try Data(contentsOf: file), full.dropLast(35))
+                // An appended payload can legitimately follow an intact image stream.
+                try (full + Data("trailing".utf8)).write(to: file)
+                XCTAssertFalse(try engine.targets(for: file).isEmpty)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("partial.pdf").path))
+        }
+    }
+
+    func testVisibleAnnotationOnRotatedCroppedPageSurvivesExport() throws {
+        try withDirectory { dir in
+            let file = dir.appendingPathComponent("notes.pdf")
+            try makePDF(file, size: CGSize(width: 100, height: 60))
+            let pdf = try XCTUnwrap(PDFDocument(url: file))
+            let page = try XCTUnwrap(pdf.page(at: 0))
+            let crop = CGRect(x: 56, y: 8, width: 40, height: 20)
+            page.setBounds(crop, for: .cropBox)
+            page.rotation = 90
+            let annotation = PDFAnnotation(bounds: crop.insetBy(dx: 6, dy: 4), forType: .square, withProperties: nil)
+            annotation.interiorColor = .blue
+            annotation.color = .blue
+            page.addAnnotation(annotation)
+            let annotated = dir.appendingPathComponent("annotated.pdf")
+            XCTAssertTrue(pdf.write(to: annotated))
+            let image = try readImage(engine.convert(annotated, to: .png), type: .png, width: 40, height: 80)
+            let ctx = try XCTUnwrap(CGContext(data: nil, width: 40, height: 80, bitsPerComponent: 8, bytesPerRow: 160,
+                                              space: CGColorSpaceCreateDeviceRGB(),
+                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: 40, height: 80))
+            let pixel = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+            XCTAssertGreaterThan(pixel[0], 235)
+            XCTAssertGreaterThan(pixel[1], 235)
+            let center = 160 * 40 + 4 * 20
+            XCTAssertLessThan(pixel[center], 25)
+            XCTAssertLessThan(pixel[center + 1], 25)
+            XCTAssertGreaterThan(pixel[center + 2], 230)
+        }
+    }
+
+    func testOutputSymlinkPreservedDuringDelivery() throws {
+        try withDirectory { dir in
+            let input = dir.appendingPathComponent("photo.png")
+            try makeImage(.png, at: input)
+            let keep = Data("do not replace".utf8)
+            let existing = dir.appendingPathComponent("existing.txt")
+            try keep.write(to: existing)
+            let link = dir.appendingPathComponent("photo.jpg")
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: existing)
+            let newFile = try engine.convert(input, to: .jpeg)
+            XCTAssertEqual(newFile.lastPathComponent, "photo (2).jpg")
+            XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), existing.path)
+            XCTAssertEqual(try Data(contentsOf: existing), keep)
         }
     }
 

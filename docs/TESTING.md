@@ -11,3 +11,33 @@
 ## T03
 - 工作区运行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test --filter ConversionCoreTests` 返回 0，9 个 XCTest 全通过。日志 build/evidence/t03-integrated.log。
 - 尺寸、像素颜色、方向、可打开性、页数、原件逐字节相同和八个并发同名提交均有断言。另覆盖不可写目录、链接、超过上限、加密和多页 PDF、损坏输入、取消等，见 tests/ConversionCoreTests 与 CONVERSION_MATRIX。HEIC 使用系统编解码服务，完整测试在正常登录会话运行。
+
+## T04 最终验收
+
+两次在登录桌面的真实 Finder 上完成以下流程。第二次使用含损坏图片检查和 PDF 批注修复的最终开发包，与第一次使用不同的空白夹具目录。
+
+1. `scripts/build.sh` 返回 0，启动 `build/Morph.app`。完整 Xcode 构建记录在 `build/evidence/t04-final-build.log`。开发包二进制包含 arm64、x86_64；实机运行架构为 arm64。
+2. 在项目根目录运行下列准备命令。Finder 中全选新目录里的两张 HEIC，右键 **用 Morph 转换**。面板显示「已选 2 个文件」和 JPEG、PNG、PDF，按 **1**。窗口报告「已保存 2 个文件」。
+3. 点「在 Finder 中显示 样张一.jpg」，观察 Finder 确实选中生成的 JPEG。右键 **打开方式 → Morph**，面板只列 PNG、PDF。点击 PDF，窗口显示「已保存 1 个文件 样张一.pdf」。
+4. 运行校验命令。两张 JPEG 均能完全解码为 64 × 32，PDF 能重开且恰有一页、64 × 32 点，两张 HEIC 与固定夹具逐字节相同。脚本遇到缺少输出或断言失败会非零退出。
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+case_dir=$(xcrun swift scripts/finder-check.swift prepare)
+open -R "$case_dir/样张一.heic"
+# 在 Finder / Morph 完成上述操作，然后执行
+xcrun swift scripts/finder-check.swift verify "$case_dir"
+```
+
+最终实测目录为 `build/FinderQA-1E50ED76-3273-4025-A784-77E608D48B9C/`，校验退出 0，日志 `build/evidence/final-finder-outputs.txt`。原件 SHA-256 均为 `73a8ebabe8f518cc29e78801928cc215941b54e988297c90a84e1e1b6e802681`。另一轮原件哈希复核见 `build/evidence/finder-outputs.txt`。
+
+| 回归项目 | 实际结果 |
+|---|---|
+| 完整测试 | README 中带 MORPH_PANEL_CAPTURE_DIR 的 swift test 命令退出 0。19 项通过，0 失败、0 跳过。含 12 项 ConversionCore、4 项面板状态、2 项原生图形会话验收、1 项屏幕定位。日志 build/evidence/t04-regression.log |
+| 状态栏、数字键、Esc | 真实 NSStatusBarButton 的 performClick 打开窗口；窗口分派 Esc 后 isVisible 变为 false，再次点击按钮后恢复。Finder 场景的数字键 1 实际生成两份 JPEG。测试运行另覆盖取消期间原件不变 |
+| 浅色、深色 | 在本机分别以 Aqua 和 Dark Aqua 渲染 510 × 430 pt 的 NSHostingView。四种窗口采集见 build/UIQA/captures；已保存[浅色](evidence/targets-light.png)与[深色](evidence/targets-dark.png)样例面板 |
+| 辅助功能 | 实际前台窗口的访问性树包含每个格式按钮的名称、说明、数字快捷键；代码随 Reduce Motion 环境移除状态动画。系统 VoiceOver 语音、系统 Reduce Motion 开关下的真人体验：NOT_TESTED_ON_MAC |
+| 显示器 | 此次只有一块物理屏幕。实际窗口加四角、负坐标副屏几何回归通过；真实双屏拖动与切换：NOT_TESTED_ON_MAC |
+| 打包 | 从严格验证的 bundle 打包，解压后 codesign --verify --strict 成功；桌面开发副本通过 codesign --verify。build/Morph-debug.zip 本次 SHA-256 为 f04b2b97a158f76736ea7c78ea8845c67f737bb083a8c296d3a21147d2f1f0d9 |
+
+部署目标 macOS 14；此次没有在 Intel 硬件或旧版 macOS 实机运行。正式 Developer ID 签名和公证属于后续发布工作。

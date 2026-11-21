@@ -5,7 +5,7 @@
 | 项目 | 本轮采用 | 可能产生费用或额外条件的后续选择 |
 |---|---|---|
 | 构建、安装、验证 | 已装的 Xcode、Swift、系统框架、本地测试与开发版签名 | 对外 Developer ID 分发和公证涉及 Apple Developer Program 资格。T08 可另行评估，开发版在本机验证。[Apple 会员比较](https://developer.apple.com/support/compare-memberships/) |
-| 文件转换 | 本机 ImageIO / Core Graphics 等系统能力，按实际编解码器筛选动作 | 云端转换、外部付费 API 或商业引擎可能按量计费；本轮无需接入 |
+| 文件转换 | 本机 ImageIO、Core Graphics、PDFKit 及系统 zlib，按实际编解码器筛选动作 | 云端转换、外部付费 API 或商业引擎可能按量计费；本轮无需接入 |
 | 私有代码同步 | Git 本地保存，身份、历史和私有性满足后向授权分支普通 push | GitHub Free 支持私有仓库。Actions、LFS、Packages 等可能有配额及超额费用，本轮用本地构建并排除二进制、日志包及用户数据。[GitHub 方案](https://docs.github.com/en/get-started/learning-about-github/githubs-plans) |
 | 开发辅助 | 已有命令行、公开文档、已有交互测试接口 | 额外 MCP、GUI 工具带来权限与维护面，云视觉扩展还可能需要按量计费的模型；选择与理由见 MCP_SKILLS_POLICY |
 | 后续本地 AI | T06 候选为 Vision、本地 Docling/MLX 与免费、许可适合的权重，PptxGenJS 或 Pandoc 负责输出 | 要在目标硬件衡量 RAM、磁盘、首轮模型下载与等待时间；代码许可证不能替代模型和数据许可。若需付费硬件、托管、商业模型或云端调用，回到用户决策。[许可核查](DEPENDENCIES_LICENSES.md) |

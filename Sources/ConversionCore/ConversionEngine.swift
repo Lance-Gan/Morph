@@ -2,6 +2,7 @@ import CoreGraphics
 import Darwin
 import Foundation
 import ImageIO
+import PDFKit
 import UniformTypeIdentifiers
 
 public enum OutputFormat: String, CaseIterable, Sendable {
@@ -88,13 +89,12 @@ public struct ConversionEngine: FileConverting {
             data.append(chunk)
         }
         if data.starts(with: "%PDF-".utf8) {
-            guard let provider = CGDataProvider(data: data as CFData),
-                  let pdf = CGPDFDocument(provider) else { throw ConversionError.damaged }
+            guard let pdf = PDFDocument(data: data) else { throw ConversionError.damaged }
             guard !pdf.isEncrypted, pdf.allowsCopying else { throw ConversionError.locked }
-            guard pdf.numberOfPages == 1 else { throw ConversionError.pages }
-            guard let page = pdf.page(at: 1) else { throw ConversionError.damaged }
-            let box = page.getBoxRect(.cropBox).intersection(page.getBoxRect(.mediaBox))
-            let rotated = page.rotationAngle % 180 != 0
+            guard pdf.pageCount == 1 else { throw ConversionError.pages }
+            guard let page = pdf.page(at: 0) else { throw ConversionError.damaged }
+            let box = page.bounds(for: .cropBox)
+            let rotated = page.rotation % 180 != 0
             // Two pixels per point (144 dpi).
             let size = try PixelSize(width: ceil((rotated ? box.height : box.width) * 2),
                                      height: ceil((rotated ? box.width : box.height) * 2))
@@ -104,6 +104,7 @@ public struct ConversionEngine: FileConverting {
               let identifier = CGImageSourceGetType(image) as String?,
               [UTType.jpeg.identifier, UTType.png.identifier, UTType.heic.identifier].contains(identifier)
         else { throw ConversionError.unsupported }
+        try ImageIntegrity.validate(data, type: identifier)
         guard CGImageSourceGetCount(image) == 1 else { throw ConversionError.pages }
         guard CGImageSourceGetStatus(image) == .statusComplete,
               let properties = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
@@ -188,7 +189,7 @@ private struct PixelSize {
 
 private enum ConversionSource {
     case image(CGImageSource, String, PixelSize)
-    case page(CGPDFDocument, PixelSize)
+    case page(PDFDocument, PixelSize)
 
     var targets: [OutputFormat] {
         let writable = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
@@ -212,14 +213,14 @@ private enum ConversionSource {
                   CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else { throw ConversionError.damaged }
             return image
         case let .page(document, size):
-            guard let page = document.page(at: 1),
+            guard let page = document.page(at: 0),
                   let context = PixelSize.bitmap(width: size.width, height: size.height) else { throw ConversionError.damaged }
             let bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
             context.setFillColor(CGColor(gray: 1, alpha: 1))
             context.fill(bounds)
-            context.concatenate(page.getDrawingTransform(.cropBox, rect: bounds, rotate: 0, preserveAspectRatio: true))
-            context.clip(to: page.getBoxRect(.cropBox))
-            context.drawPDFPage(page)
+            context.scaleBy(x: 2, y: 2)
+            page.displaysAnnotations = true
+            page.draw(with: .cropBox, to: context)
             guard let image = context.makeImage() else { throw ConversionError.damaged }
             return image
         }

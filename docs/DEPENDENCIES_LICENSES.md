@@ -4,7 +4,8 @@
 
 | 组件 | 分发、许可证或接入条件 | 当前决定 |
 |---|---|---|
-| Swift、AppKit、SwiftUI、Foundation、ImageIO、Core Graphics、UniformTypeIdentifiers | Xcode 26.2 / macOS SDK 26.2，系统框架按 Apple SDK 条款链接。支持的编解码器由实际 OS 决定。[Apple 协议](https://developer.apple.com/support/terms/) | 使用现有工具链和动态系统框架 |
+| Swift、AppKit、SwiftUI、Foundation、ImageIO、Core Graphics、PDFKit、UniformTypeIdentifiers | Xcode 26.2 / macOS SDK 26.2，系统框架按 Apple SDK 条款链接。支持的编解码器由实际 OS 决定。[Apple 协议](https://developer.apple.com/support/terms/) | 使用现有工具链和动态系统框架 |
+| zlib（macOS 自带） | 通过 Apple SDK 的 zlib module 链接系统动态库，仅调用 CRC32 校验 PNG，不打包额外二进制。[上游许可](https://zlib.net/zlib_license.html) | 本地使用，零额外费用 |
 | OpenShelf、Swivel、Filee | 顶层 MIT；未来如复制实质内容须保留原版权和许可，并分别审查其附带引擎。观察的实现和来源见 RESEARCH | 仅研究 |
 | FileConverter | Windows，GPL-3.0。分发衍生软件涉及对应源代码等义务。[上游](https://github.com/Tichau/FileConverter) | 仅研究 |
 | Docling、PptxGenJS、MLX | 三者项目代码均标注 MIT。Docling 模型、其依赖和未来选定的 MLX 权重有各自许可；PptxGenJS 带来 JS 运行时及依赖打包成本。[Docling](https://github.com/docling-project/docling#license) · [PptxGenJS](https://github.com/gitbrent/PptxGenJS) · [MLX](https://github.com/ml-explore/mlx) | 未来候选；引入前固定版本并分别审查 |

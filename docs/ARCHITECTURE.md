@@ -1,19 +1,13 @@
-# 架构草案（允许 Codex 研究后更新）
+# Morph 原生结构
 
-- App 宿主：SwiftUI 主界面与 MenuBarExtra；AppKit 用于需要更精细控制的轻量 `NSPanel` 与窗口行为。
-- Finder 入口：优先对实际目标 macOS 验证官方 Quick Actions / Services / Finder Extension 路线；先做可工作的文件传递 PoC，避免把不存在的通用 Finder 左键长按扩展能力作为前置条件。
-- ConversionCore：`ConversionRequest`、`CapabilityRegistry`、`Converter`、`ConversionResult`、`OutputValidator`，与 SwiftUI 视图无直接耦合。
-- JobQueue：限制并发、任务取消/重试、进度、错误和状态持久化。
-- Preview/History：QuickLookThumbnailing、PDFKit、文件浏览；历史应最小化敏感路径存储，用户可清除。
-- External Engines：依赖探测、版本检查、权限和沙箱边界；必须防止 shell 注入，谨慎处理打包/签名与许可。
-- AIContent：独立于本地 ConversionCore，可无网络运行基础功能；云端上传仅在明确开启并显示范围后发生。
-- Tests：核心纯 Swift 单元测试、文件夹具集成测试、Mac 上 Finder & GUI 实测。
+| 入口或模块 | 职责 |
+|---|---|
+| Morph.xcodeproj | AppKit 应用宿主、Info.plist 文件格式与系统服务声明、本地 SwiftPM 库和图标资源 |
+| Sources/MorphApp/MorphApp.swift | 在主线程管理窗口和状态栏；从系统服务读取文件 URL，或通过 AppKit open URLs 接收 Finder 打开请求，两者共用 receive |
+| PanelPlacement / ConversionWindow | 基于鼠标所在屏幕的 visibleFrame 定位，保留面板尺寸并约束边缘。Esc 在本窗口派发 |
+| PanelModel / PanelView | 主线程发布界面状态；在后台检测与转换，每次仅接收一组文件，按共同目标逐份提交。窗口关闭时请求取消 |
+| Sources/ConversionCore | 无 UI 的同步文件接口；按真实内容解析，限制资源，检测写入能力，编码、回读并独占重命名交付 |
+| Package.swift | 声明 ConversionCore 库和复用同一份 App 源码的测试目标 |
+| tests | 合成夹具、文件与像素断言、面板状态、窗口和定位测试 |
 
-### 待 Codex 研究裁决
-1. 最低 macOS 版本、Intel/Apple Silicon 策略
-2. Xcode 项目管理方式与 Swift 包组织
-3. Finder 入口的具体扩展类型、安装/启用与信任流程
-4. 本地输出路径和安全作用域访问策略
-5. 后台任务窗口生命周期与取消安全
-
-在 `docs/DECISIONS.md` 留下有证据的 ADR；不要以规划代替验证。
+普通本地开发应用使用用户现有文件权限，操作由显式传入的文件 URL 驱动。无持续监控 Finder 选区、持久化选区路径、网络服务或第三方运行时。安全作用域 URL 在实际 I/O 期间成对获取、释放。T05–T08 的规划见 ROADMAP。

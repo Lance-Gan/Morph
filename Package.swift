@@ -8,7 +8,8 @@ let package = Package(
     targets: [
         .target(name: "ConversionCore"),
         .testTarget(name: "ConversionCoreTests", dependencies: ["ConversionCore"], path: "tests/ConversionCoreTests"),
-        .executableTarget(name: "MorphApp", sources: ["MorphApp.swift", "PanelPlacement.swift"]),
+        .executableTarget(name: "MorphApp", dependencies: ["ConversionCore"]),
+        .testTarget(name: "PanelTests", dependencies: ["MorphApp", "ConversionCore"], path: "tests/PanelTests"),
         .testTarget(name: "PlacementTests", dependencies: ["MorphApp"], path: "tests/PlacementTests")
     ]
 )

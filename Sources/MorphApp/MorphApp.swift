@@ -13,7 +13,8 @@ enum MorphApp {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let model = PanelModel()
     private var window: NSWindow?
     private var statusItem: NSStatusItem?
 
@@ -24,19 +25,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let commands = NSMenu()
         application.submenu = commands
         commands.addItem(withTitle: "显示 Morph", action: #selector(showPanel), keyEquivalent: "0").target = self
+        commands.addItem(withTitle: "选择文件…", action: #selector(chooseFiles), keyEquivalent: "o").target = self
         commands.addItem(.separator())
         commands.addItem(withTitle: "退出 Morph", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         NSApp.mainMenu = menu
 
-        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "square.2.layers.3d", accessibilityDescription: "打开 Morph")
-        item.button?.toolTip = "Morph · 文件转换"
-        item.button?.target = self
-        item.button?.action = #selector(showPanel)
-        statusItem = item
+        statusItem = makeStatusItem()
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
         showPanel()
+    }
+
+    func makeStatusItem() -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        item.button?.image = NSImage(systemSymbolName: "square.2.layers.3d", accessibilityDescription: "打开 Morph")
+        item.button?.setAccessibilityLabel("打开 Morph 转换面板")
+        item.button?.toolTip = "Morph · 文件转换"
+        item.button?.target = self
+        item.button?.action = #selector(showPanel)
+        return item
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -65,10 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let window { alert.beginSheetModal(for: window) }
             return
         }
-        window?.contentView = NSHostingView(rootView: VStack {
-            Text("已收到 \(urls.count) 个文件")
-            Text(urls.map(\.lastPathComponent).joined(separator: "、"))
-        }.padding())
+        model.receive(urls)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -76,18 +80,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    func windowWillClose(_ notification: Notification) {
+        model.cancelActiveWork()
+    }
+
+    @objc private func chooseFiles() {
+        showPanel()
+        model.chooseFiles()
+    }
+
     @objc func showPanel() {
         if window == nil {
-            let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 430),
+            let panel = ConversionWindow(contentRect: NSRect(x: 0, y: 0, width: 510, height: 430),
                                  styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                  backing: .buffered, defer: false)
             panel.title = "Morph"
             panel.isReleasedWhenClosed = false
-            panel.contentView = NSHostingView(rootView: Text("Morph · 本地文件转换").padding())
+            panel.delegate = self
+            panel.contentMinSize = NSSize(width: 450, height: 375)
+            panel.onEscape = { [weak model] in model?.escape() }
+            model.onDismiss = { [weak panel] in panel?.performClose(nil) }
+            panel.contentView = NSHostingView(rootView: PanelView(model: model))
             window = panel
         }
         guard let window else { return }
-        if !window.isVisible {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        if !window.isVisible || window.screen?.frame.contains(NSEvent.mouseLocation) != true {
             let point = NSEvent.mouseLocation
             if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main {
                 window.setFrame(PanelPlacement.frame(size: window.frame.size, anchor: point, screen: screen.visibleFrame), display: false)
@@ -95,5 +113,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
+    }
+}
+
+/// Handle Escape in this window only. A sheet retains its own native Escape behavior.
+final class ConversionWindow: NSWindow {
+    var onEscape: (() -> Void)?
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 53, attachedSheet == nil,
+           event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
+            onEscape?()
+            return
+        }
+        super.sendEvent(event)
     }
 }

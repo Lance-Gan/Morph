@@ -7,7 +7,7 @@ fi
 # Desktop file providers can add FinderInfo during signing. Keep intermediates on local storage.
 key=$(pwd -P | shasum | cut -c1-12)
 derived="${TMPDIR:-/tmp}/morph-$(id -u)-$key/DerivedData"
-xcodebuild -project Morph.xcodeproj -scheme Morph -configuration Debug -destination 'platform=macOS' -derivedDataPath "$derived" build "$@"
+xcodebuild -project Morph.xcodeproj -scheme Morph -configuration Debug -destination 'platform=macOS' -derivedDataPath "$derived" ONLY_ACTIVE_ARCH=NO build "$@"
 app="$derived/Build/Products/Debug/Morph.app"
 codesign --verify --strict "$app"
 mkdir -p build
