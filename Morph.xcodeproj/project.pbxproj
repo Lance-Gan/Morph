@@ -41,7 +41,7 @@
         100000000000000000000011 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone";};};
         100000000000000000000012 = {isa = XCBuildConfiguration; name = Release; buildSettings = {MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; SWIFT_COMPILATION_MODE = wholemodule;};};
         100000000000000000000013 = {isa = XCBuildConfiguration; name = Debug; baseConfigurationReference = 100000000000000000000015; buildSettings = {};};
-        100000000000000000000014 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReference = 100000000000000000000015; buildSettings = {};};
+        100000000000000000000014 = {isa = XCBuildConfiguration; name = Release; baseConfigurationReference = 100000000000000000000015; buildSettings = {DEPLOYMENT_POSTPROCESSING = YES; STRIP_INSTALLED_PRODUCT = YES; STRIP_STYLE = debugging;};};
         100000000000000000000015 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Resources/Morph.xcconfig; sourceTree = SOURCE_ROOT;};
         300000000000000000000001 = {isa = XCLocalSwiftPackageReference; relativePath = ".";};
         300000000000000000000002 = {isa = XCSwiftPackageProductDependency; package = 300000000000000000000001; productName = ConversionCore;};

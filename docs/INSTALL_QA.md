@@ -1,0 +1,66 @@
+# Morph 0.2.0 installation check
+
+The development disk image installed and launched on an Apple Silicon Mac running macOS 26.6.1 (25G76) on November 22, 2026. The test copied the app into a fresh, private temporary Applications directory on the login desktop, ejected the disk image, then opened that exact copy. The test finished by quitting and removing the temporary installation and reopening the project’s Release app.
+
+## Artifacts
+
+| Local artifact | Size in bytes | SHA-256 |
+|---|---:|---|
+| `build/Morph-0.2.0-macOS-dev.dmg` | 2,833,660 | `2df82e7095f3d78163bd8fa12c2c9bb8d09df408937e3143c3b4ab73520ccde5` |
+| `build/Morph-dev.zip` | 2,309,608 | `b6bfa09d8fd4ed3e73a6eb3ed76abd9760254af38036a804ab2e0dcb146bc0e2` |
+| `build/Morph.app/Contents/MacOS/Morph` | 4,513,872 | `4106587a6ff9d16457bd12513310fbe3e155f9ef0e9a55c7cb1d33eed8271b14` |
+
+The final Release compilation included the Quick Look preview fix. The disk image contains `Morph.app`, a link to `/Applications`, and the English `Install.txt`. The mounted instructions matched the repository copy byte for byte. Each fresh disk image may have its own filesystem metadata and checksum.
+
+## Independent checks
+
+| Check | Observed result | Local log |
+|---|---|---|
+| Release build and packaging | Xcode 26.2 produced a universal executable. The build, package and image verification commands exited 0. | `build/evidence/t08-release.log` |
+| Install and eject | Mounted read-only with Finder browsing suppressed. Copied into a new private Applications directory, ejected the image, then extracted the ZIP independently. All app bundle files matched byte for byte across the DMG, ZIP and project Release build. | `build/evidence/t08-install.log` |
+| Signing and metadata | Strict and deep code signature verification passed. The copied app has an ad hoc signature, hardened runtime flags, identifier `app.morph.local`, English development region, minimum macOS 14.0, version 0.2.0 and both x86_64 and arm64 slices. | `build/evidence/t08-install.log` |
+| Bundle contents | Enumerated every regular file. The five files were the executable, Info.plist, PkgInfo, Morph.icns and CodeResources. Scanning those files found zero home-directory or temporary build-directory paths and zero matches for the checked private-key or GitHub credential prefixes. | `build/evidence/t08-install.log` |
+| Launch after ejection | Launch Services returned the requested installed bundle URL. A visible panel measuring at least 300 × 300 points appeared in 998.2 milliseconds. The project Release copy also reopened after the temporary installation quit. | `build/evidence/t08-launch.log` |
+
+Packaging QA identified two build issues. The final script passes the executable before `lipo -verify_arch` so Apple's tool correctly verifies both slices. The Release target strips debugging symbols before signing, removing checkout and DerivedData paths that the first candidate retained in its symbol table.
+
+## Desktop measurements
+
+Elapsed time starts immediately before the Launch Services request and ends at the first observed on-screen Morph panel. The helper matches panel ownership by process ID. CPU and resident memory are `ps` snapshots on this machine. Startup results include OS scheduling and cache effects.
+
+| Observation | Elapsed | Resident memory | CPU |
+|---|---:|---:|---:|
+| Fresh process from the installed copy | 998.2 ms | 74,320 KiB | 32.4% |
+| Reopen the same installed process | 106.3 ms | 71,840 KiB | 6.1% |
+| Installed process idle after three seconds | — | 72,352 KiB | 0.0% |
+| Fresh process from the restored project Release copy | 398.6 ms | 75,040 KiB | 29.9% |
+
+The executable ran on arm64. The Intel slice and macOS 14 minimum were checked in the artifact. Physical Intel and macOS 14 execution remain untested. This local build uses ad hoc signing. Developer ID distribution, Apple notarization, and opening a quarantined internet download are outside this installation check.
+
+## Reproduce
+
+Run from the repository root with a logged-in macOS desktop, Xcode and Apple's command-line tools. Quit older Morph copies before measuring the new process. All installation writes below go inside the new temporary directory.
+
+```sh
+./scripts/package.sh
+image=build/Morph-0.2.0-macOS-dev.dmg
+qa_dir=$(mktemp -d "${TMPDIR:-/tmp}/Morph-install-check.XXXXXXXX")
+mkdir "$qa_dir/mount" "$qa_dir/Applications"
+hdiutil verify "$image"
+hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$qa_dir/mount" "$image"
+cmp Resources/Install.txt "$qa_dir/mount/Install.txt"
+ditto --norsrc "$qa_dir/mount/Morph.app" "$qa_dir/Applications/Morph.app"
+hdiutil detach "$qa_dir/mount"
+app="$qa_dir/Applications/Morph.app"
+codesign --verify --deep --strict --verbose=2 "$app"
+lipo "$app/Contents/MacOS/Morph" -verify_arch arm64 x86_64
+mkdir "$qa_dir/from-zip"
+ditto -x -k build/Morph-dev.zip "$qa_dir/from-zip"
+diff -qr "$app" "$qa_dir/from-zip/Morph.app"
+diff -qr "$app" build/Morph.app
+shasum -a 256 "$image" build/Morph-dev.zip "$app/Contents/MacOS/Morph"
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
+  xcrun swift scripts/measure-launch.swift "$app"
+```
+
+Quit the installed copy before removing the temporary directory. Open `build/Morph.app` to return to the project build. The normal installation and removal steps are in the [installation guide](../Resources/Install.txt).

@@ -48,3 +48,4 @@ Only the existing development branch receives normal fast-forward pushes. Local 
 | T05 working app and queue | `5982aef3a8ca6d3dd84527bb3b903cbfd83cec44` (remote verified) |
 | Native petals and visual/input checks | `45e34f6542a0e09142ce8b762500896f072b704f` (remote verified) |
 | T06 editable content and independent rendering | `d8e74c8e7e17b33e3f7998cad813a8b6a9564727` (remote verified) |
+| T07 native quality and performance | `c4f95e357d7b793ea501e37e8acfa58b2df175da` (remote verified) |

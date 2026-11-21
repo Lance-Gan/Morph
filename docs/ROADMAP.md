@@ -1,22 +1,32 @@
-# Morph 路线图与本轮实施范围
+# Morph roadmap
 
-> v3 更新：T05–T08 已正式授权。以下 v2 阶段边界保留作历史记录；当前验收目标见 [v3 范围](V3_ACCEPTANCE.md)。
+## Current development line
 
-## 本轮正式实施（T00 前置 + T01–T04）
-- T00 验证可用的 Mac/Xcode/权限/API/开源许可，避免无界调研。
-- T01 原生 App、菜单栏、可构建工程、接口与测试基础。
-- T02 单文件/多文件 Finder 原生可靠文件传入，来源/取消/错误处理。
-- T03 本地真实转换能力矩阵、安全输出、文件级验证。
-- T04 最终选择的精致交互（优先评估轮盘），完成 Finder → 选择 → 真实结果的闭环。
+Morph 0.2.0 builds on the native Finder service and conversion engine established in 0.1. It adds a persistent batch workflow, editable document export, an English petal chooser and a local development disk image. The status ledger records each stage’s acceptance and remaining verification work. [Current stage status](STATUS.md) · [Version history](../CHANGELOG.md)
 
-## 后续预留（不得在本轮擅自全面启动）
-- T05 批量队列、历史、预览、设置、可靠取消恢复。
-- T06 AI 内容重构：PDF/DOCX → 真正可编辑 PPTX，OCR、结构提取、预览大纲、思维导图等。可能需要云端模型及用户许可。
-- T07 UI/无障碍/性能/安全/测试强化。
-- T08 可安装 `.app`/DMG、签名与公证准备。没有证书时仅做开发包，不假称正式可分发。
+| Stage | Scope in the current implementation | Evidence |
+| --- | --- | --- |
+| T00–T04 | Native app and menu bar, Finder selection, validated image and PDF conversions, original-file protection | [Test report](TESTING.md) |
+| T05 | Queue, settings, output folders, favorites, presets, history and interrupted-job recovery | [Workflow and recovery](WORKFLOW.md) |
+| T06 | Local PDF/DOCX extraction, Vision OCR, editable PowerPoint, Markdown and OPML | [Coverage and source limits](CONTENT_CONVERSION.md) |
+| T07 | Petal selection and compact list, gestures, keyboard input, accessibility behavior, appearance and batch performance | [Design comparison](UX_RESEARCH.md) · [Test report](TESTING.md) |
+| T08 | Local app, universal development package, disk image and English installation instructions | [Build and install guide](../README.md) · [Acceptance record](STATUS.md) |
 
-## 发现更好的机会时如何处理
-若和 T01–T04 核心交付直接相关且风险可控，可自主扩展或替换实现；否则放入下面候选表，不导致核心闭环延期。
+## Next verification work
 
-| 想法 | 对用户价值 | 成本/风险 | 与 T01–T04 的关系 | 建议阶段 |
-|---|---|---|---|---|
+1. Repeat installation and Finder service checks on an Intel Mac and on macOS 14. Check system Material, Quick Look, keyboard navigation and file delivery on the oldest supported OS.
+2. Exercise two physical displays with different scales, pointer invocation near each display edge, full-screen apps and display changes while the panel is open. Compare the observed window bounds with the existing placement tests.
+3. Complete a spoken VoiceOver pass and exercise system-wide Reduce Motion, Reduce Transparency and Increase Contrast on a dedicated test account. Include slide settings, the running queue, cancellation and recovery.
+4. Expand the document corpus with explicitly shareable scans, multi-column PDFs, varied Word styles, charts and wider tables. Record editing checks in presentation editors and correct the highest-impact extraction or layout defects first.
+
+## Candidate improvements
+
+| Opportunity | Evidence to collect before implementation |
+| --- | --- |
+| Review and edit a document outline before exporting slides | Identify recurring heading and reading-order errors across the expanded corpus. Measure the time users spend fixing them in the presentation editor. |
+| Extend editable chart and figure support | Gather representative documents with additional chart families and complex figures. Validate source data and editability in the exported deck. |
+| Split or merge multi-page raster outputs | Confirm how users want to name, group and recover a partially completed multi-page export. Keep each published file collision-safe. |
+| Explore richer local document analysis | Compare Vision and the current deterministic layout with candidates such as Docling or MLX on the same shareable fixtures. Record accuracy, latency, memory, model licenses and download size. |
+| Wider distribution | Evaluate Developer ID signing and notarization if distribution requirements change and an authorized signing identity is available. Keep local development builds reproducible. |
+
+The project defaults to on-device processing and zero additional cost. Any paid membership, service, model or infrastructure requires separate approval. [Costs and dependencies](COST_AND_DEPENDENCIES.md) · [Licenses](DEPENDENCIES_LICENSES.md)

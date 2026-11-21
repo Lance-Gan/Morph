@@ -1,0 +1,32 @@
+# Changelog
+
+## 0.2.0 — Local development build
+
+November 22, 2026 · Build 2
+
+### Finder and format selection
+
+- Added an English petal menu around the selected file’s thumbnail. Click a target, press its number, use the arrow keys and Return, or drag from the center. Releasing over the center cancels the drag.
+- Added **Preview** for Quick Look and **More** for the complete compatible list, format descriptions and conversion options. Favorites and recent compatible formats affect the visible order.
+- Added file drops onto the menu bar icon, menu commands for Activity and window access, and a service named **Convert with Morph**. The interface uses English labels and native system typography.
+- Added native Liquid Glass on macOS 26, a Material fallback, reduced-motion behavior, opaque high-contrast controls, accessibility labels and status announcements. [Interaction design and Mac screenshots](docs/UX_RESEARCH.md)
+
+### Workflow and formats
+
+- Added a serial batch queue, per-job progress, pause, cancel, retry, history, destination folders, JPEG quality, favorites and named presets.
+- Added a local workflow journal and file delivery receipts for recovery after interruption. Retries continue from the first unsaved input. Jobs retain the destination and export settings chosen at submission. [Workflow guide](docs/WORKFLOW.md)
+- Added PDF and DOCX export to editable PowerPoint, Markdown and OPML. Vision recognizes scanned PDF pages locally. PowerPoint export previews a document outline and supports two presentation styles and densities.
+- Preserved editable text, supported tables, local pictures and supported Word bar and line charts with their data. The extraction and rendering guide lists format limits and cases that need manual review. [Document conversion guide](docs/CONTENT_CONVERSION.md)
+
+### Packaging and verification
+
+- Added universal development packaging, installation and removal instructions, window-only screenshots and a reproducible Finder output check.
+- Added tests for document extraction, editable deck structure, workflow recovery, native pointer and keyboard input, screen-edge placement and sustained batches. [Verification record](docs/TESTING.md)
+
+## 0.1 — Native conversion baseline
+
+November 22, 2026 · Build 1
+
+- Introduced the native Mac app, menu bar entry, compact format chooser, Finder service, file drops, Open With integration and local sample.
+- Added PNG, JPEG, HEIC and single-page PDF conversions. The engine reads originals, reopens staged outputs and publishes verified copies with collision-safe names.
+- Verified the first Finder-to-output round trips, including two HEIC files converted to JPEG and a JPEG converted to PDF. The baseline passed 19 tests on the development Mac. [Baseline verification](docs/TESTING.md)
