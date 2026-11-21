@@ -1,19 +1,26 @@
-# 转换能力矩阵（规划值，不代表已实现）
+# 本地转换能力
 
-状态定义：PLANNED / IMPLEMENTED / VERIFIED / UNSUPPORTED。需要真实输出验证才可将路线标为 VERIFIED。
+实测环境为 Apple Silicon、macOS 26.6.1、Xcode 26.2。每个输入独立生成一个相邻文件。文件内容和本机 ImageIO 可用的写入格式决定候选目标。
 
-| 输入 | 输出 | 路线 | 优先级 | 初始状态 | 验证要求 |
-|---|---|---|---|---|---|
-| PNG | JPEG | ImageIO | MVP | PLANNED | 输出可解码、尺寸正确、透明度处理明确 |
-| JPEG | PNG | ImageIO | MVP | PLANNED | 输出可解码、尺寸正确 |
-| HEIC | JPEG | ImageIO | MVP | PLANNED | 系统真实支持，色彩方向合理 |
-| 单张/多张图片 | PDF | PDFKit/Core Graphics | MVP | PLANNED | PDF 页数与页面内容匹配 |
-| PDF | PNG/JPEG（每页） | PDFKit/Core Graphics | MVP | PLANNED | 正确页数、分辨率、命名与取消处理 |
-| DOCX | PDF | LibreOffice 或可验证方案 | Later | PLANNED | 内容与排版人工抽检 |
-| Markdown | PDF/DOCX | Pandoc 等 | Later | PLANNED | 文本/标题/图片合理 |
-| 音频/视频 | 其他媒体格式 | FFmpeg | Later | PLANNED | 编解码、音轨、时长检查 |
-| PDF/DOCX | PPTX（页面截图） | 图像页面转换 | Optional | PLANNED | 必须标明文本不保证可编辑 |
-| PDF/DOCX | PPTX（内容重组） | 解析 + AI + PPTX 生成 | T06 | PLANNED | 文本可编辑、布局/内容检查 |
-| PDF | Markdown / 思维导图 | 结构解析 + 规则/AI | Later | PLANNED | 标题、引用、图表的保留/损失说明 |
+| 输入 | 已验证输出 | 尺寸、内容与限制 |
+|---|---|---|
+| 静态 PNG | JPEG、PDF | 保持方向校正后的像素尺寸；JPEG 对透明区填白，质量参数 0.90。PDF 每个像素对应一个页面点。 |
+| JPEG | PNG、PDF | 将 EXIF 方向应用到像素；样例 64×32、方向 6 的 JPEG 导出 32×64 PNG。 |
+| 静态 HEIC | JPEG、PNG、PDF | 合成红白双色 HEIC 已验证尺寸、色块和页数。HDR 动态范围、深度图和原始元数据保留均不作保证。 |
+| 单页 PDF | PNG、JPEG | 以每点两个像素渲染裁剪框，使用页面旋转变换与白底。32×16 点样例导出 64×32 像素。 |
 
-所有实际展示给用户的输出选项，都必须与当前机器上已安装且验证可用的引擎匹配；不可用时显示原因或不展示。
+多帧、多页和加密 PDF 会返回错误。多张图片分别导出 PDF。多页拆分、合并与参数配置留待后续阶段。选择源格式作为目标、非本地文件、目录、符号链接和无法识别的内容均会被拒绝。读取文件上限 128 MiB，图像或待渲染页面上限 5000 万像素，单边上限 32000 像素。颜色结果按常规显示用途验证，尚未做印刷色彩管理验收。
+
+## 写入与检查
+
+以只读描述符捕获内容，按上限分块读取。转换在原目录新建的私有临时子目录内执行。PNG / JPEG 交付前重新解码并核对格式与尺寸；PDF 重新打开、核对页数与页面框并渲染缩略图。最后用 Darwin `renamex_np(RENAME_EXCL)` 原子交付，遇到重名递增文件名。系统不支持该原子操作时返回保存错误。输出权限为 0600。正常返回、取消和可恢复错误会清理临时目录；进程被强杀时，可能留有隐藏临时目录。
+
+取消在读取、解码、编码和验证阶段的边界生效。进入系统同步编解码调用后需等待该次调用返回。已交付的结果会保留。
+
+## 验证
+
+`tests/ConversionCoreTests/ConversionTests.swift` 覆盖上述九条路线、原件字节比对、透明底色、方向、PDF 渲染像素、同名冲突、八个并发写入、预取消、错误输入、目录权限、权限位和尺寸限制。HEIC 使用项目合成的 510 字节固定夹具。测试方法与实际运行日志见 [TESTING.md](TESTING.md)。
+
+图像方向和编码调用参照 [Creating and Using Image Sources](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/ImageIOGuide/imageio_source/ikpg_source.html) 和 [Working with Image Destinations](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/ImageIOGuide/ikpg_dest/ikpg_dest.html)。PDF 页面变换参照 [Apple Quartz PDF 指南](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/drawingwithquartz2d/dq_pdf/dq_pdf.html)。
+
+文档、音视频及可编辑 PPTX 的候选路线见 [ROADMAP.md](ROADMAP.md)。

@@ -8,3 +8,6 @@
 - 本机启动集成版后，在 FinderQA 文件夹中实际选中「样张一.heic」。右键菜单直接出现「用 Morph 转换」，「打开方式」同时列出 Morph.app。
 - 选择服务后，Morph 原生窗口显示「已收到 1 个文件 样张一.heic」。回到 Finder 全选两张，右键菜单含「Compress 2 Items」，再次点击服务后窗口显示「已收到 2 个文件 样张一.heic、样张二.heic」。没有改变默认打开方式。
 - 实操使用原生应用控制接口读取窗口可访问性树，仅记录合成文件名。T02 构建日志 build/evidence/t02-build.log；桌面副本会被文件提供器重写 FinderInfo，签名在复制前作严格校验，复制后作代码完整性校验；可移植 ZIP 取自复制前的 bundle。
+## T03
+- 工作区运行 `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test --filter ConversionCoreTests` 返回 0，9 个 XCTest 全通过。日志 build/evidence/t03-integrated.log。
+- 尺寸、像素颜色、方向、可打开性、页数、原件逐字节相同和八个并发同名提交均有断言。另覆盖不可写目录、链接、超过上限、加密和多页 PDF、损坏输入、取消等，见 tests/ConversionCoreTests 与 CONVERSION_MATRIX。HEIC 使用系统编解码服务，完整测试在正常登录会话运行。
