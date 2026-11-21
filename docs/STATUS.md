@@ -8,7 +8,10 @@
 | T02 | VERIFIED | FinderQA 中实选单份、两份 HEIC，右键服务后窗口分别显示 1、2 及正确文件名 |
 | T03 | VERIFIED | 内核最终 12 项 XCTest 通过。九条路线、文件级验证及边界见 CONVERSION_MATRIX |
 | T04 | VERIFIED | 最终包实操 Finder 服务（2 HEIC → 2 JPEG）与打开方式（JPEG → PDF）。独立复读输出及比对原件通过，整体 19 项测试全绿 |
-| T05–T08 | OUT_OF_SCOPE | 见 ROADMAP |
+| T05 | IN_PROGRESS | v3 已授权英文文件工作流、玻璃花瓣与队列 |
+| T06 | IN_PROGRESS | 本地文档提取与可编辑导出 |
+| T07 | IN_PROGRESS | 原生交互、辅助功能、压力与性能验收 |
+| T08 | IN_PROGRESS | 英文安装说明、打包与登录桌面安装验收 |
 
 ## 可交付物与验收边界
 
@@ -28,3 +31,9 @@
 | 验收记录 | `ea2391acf52b5d18141bfbd2f2818b1aeee8ea9b`，普通 push 退出 0，已由 GitHub REST 回读 |
 
 T04 的 Git 归档独立构建并通过全部 19 项测试。GitHub 传输超时已恢复。最近一次回读的完整分支 SHA 另存本机 `build/evidence/github-ref.txt`，可通过 `gh api repos/Lance-Gan/Morph/git/ref/heads/codex/t01-t04-autonomous --jq .object.sha` 独立核实。
+
+## v3 开发起点
+
+本地 T04 基线标签 `morph-t04-baseline` 和私有远程均经核实指向 `5ee7eab6c6704e6a8f6e8035d72626be48ef4edf`。
+
+对该提交使用 git archive 独立重建：Xcode 构建成功，19 项 XCTest 再次通过。详见本机 `build/evidence/v3-baseline-build.log`、`v3-baseline-tests.log`。

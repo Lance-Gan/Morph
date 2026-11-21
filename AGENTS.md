@@ -1,7 +1,7 @@
 # Morph — Codex 常驻工作约束（请保持简短）
 
-1. **唯一工作区**：本仓库为 Morph 原生 macOS App。每次开始先检查现有代码、`git status -sb`、`docs/STATUS.md`，不得覆盖用户现有修改或重建已完成工作。主产品目标见 `MORPH_MASTER_PLAN.md`，本轮授权见 `docs/PRODUCT_AUTONOMY_T01_T04.md`。
-2. **本轮范围**：必要时补齐 T00；**实际实施并验收 T01→T04**，T05–T08 只规划、记录，不擅自正式启动。任务目录 `tasks/` 是验收依据，不是禁止修改的技术方案。
+1. **唯一工作区**：本仓库为 Morph 原生 macOS App。每次开始先检查现有代码、`git status -sb`、`docs/STATUS.md`，不得覆盖用户现有修改或重建已完成工作。主产品目标见 `MORPH_MASTER_PLAN.md`，本轮 v3 授权与验收见 `docs/V3_ACCEPTANCE.md`，T04 基线见历史授权文件。
+2. **本轮范围**：**实施并验收 T05–T08**，可改进 T01–T04。产品语言、排版、用户手册用英语。任务目录 `tasks/` 是验收依据，不是禁止修改的技术方案。
 3. **自主研发**：主动研究官方 API 与有价值的源码和设计；比较方案、做小验证、自主选择实现。允许重构乃至重写本轮自建实现，但重大变更前先 Git checkpoint、写简短 ADR；保护用户数据，不无限推倒重来。
 4. **质量原则**：原生 macOS `.app`，可靠 Finder 入口，可用的文件格式选择 UI，至少若干条可验证的真实本地转换；源文件不可覆盖。缺乏真实 Mac GUI 验证时如实标记，绝不假装完成。
 5. **工作循环**：研究（有界）→ 实现 → 实际构建/测试 → 修复 → 记录证据 → 更新 `docs/STATUS.md` → Git checkpoint → 尝试私有 GitHub 同步 → 下一任务。阶段结论参照 `docs/QUALITY_GATES.md`。
