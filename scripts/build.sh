@@ -16,4 +16,7 @@ ditto --norsrc "$app" build/Morph.app
 if xattr -p com.apple.FinderInfo build/Morph.app >/dev/null 2>&1; then
     xattr -d com.apple.FinderInfo build/Morph.app
 fi
-codesign --verify --strict build/Morph.app
+# A provider may immediately re-add its metadata. Verify the workspace copy's code
+# and also keep a portable copy made directly from the strictly verified bundle.
+codesign --verify build/Morph.app
+ditto -c -k --norsrc --keepParent "$app" build/Morph-debug.zip

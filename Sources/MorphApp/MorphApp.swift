@@ -34,7 +34,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(showPanel)
         statusItem = item
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
         showPanel()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        receive(urls)
+    }
+
+    @objc func transformFiles(_ pasteboard: NSPasteboard, userData: String?,
+                              error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        var urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        if urls.isEmpty, let paths = pasteboard.propertyList(forType: .init("NSFilenamesPboardType")) as? [String] {
+            urls = paths.filter { $0.hasPrefix("/") }.map { URL(fileURLWithPath: $0) }
+        }
+        guard !urls.isEmpty, urls.allSatisfy(\.isFileURL) else {
+            error.pointee = "Morph 需要 Finder 中选定的本机文件。"
+            return
+        }
+        receive(urls)
+    }
+
+    private func receive(_ urls: [URL]) {
+        showPanel()
+        guard !urls.isEmpty, urls.allSatisfy(\.isFileURL) else {
+            let alert = NSAlert()
+            alert.messageText = "请选择本机文件"
+            if let window { alert.beginSheetModal(for: window) }
+            return
+        }
+        window?.contentView = NSHostingView(rootView: VStack {
+            Text("已收到 \(urls.count) 个文件")
+            Text(urls.map(\.lastPathComponent).joined(separator: "、"))
+        }.padding())
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
