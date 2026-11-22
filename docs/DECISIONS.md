@@ -23,3 +23,9 @@ A conversion can finish its exclusive rename just before the process exits. Retr
 ## v3 document representation
 
 Use PDFKit and Vision for text, and read local Open XML parts for Word structures. A section-based writer creates real PowerPoint text, tables, images and supported charts with embedded data. This fits a universal offline binary with no model download. Multi-column reading order and complex PDF figures need human review. A second implementation that opened and rendered the decks found an invalid table namespace, which was fixed and covered by a regression check. [Content validation](CONTENT_CONVERSION.md)
+
+## Morph 0.3 starting point
+
+The 0.2 file queue, publication receipts and Finder integration already protect user work. Keep these components and validate new operations against them. Concentrate the visual change in the native presentation layer. Simple exports should remain one action. Larger media jobs and document exports open a review surface backed by the same encoder or slide plan used for delivery.
+
+Finder's Services entry supplies selected URLs; global AppKit mouse events do not. A user-triggered read of file URLs copied from Finder adds a fast route with no global listeners, accessibility grant or system shortcut changes. Keep ordinary clipboard text outside this intake.

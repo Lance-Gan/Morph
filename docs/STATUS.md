@@ -1,4 +1,10 @@
 # Morph 阶段状态
+## Morph 0.3
+
+R01–R08 **IN_PROGRESS** on `codex/v0.3-product-overhaul`. The original private branch and local tag `morph-v0.2.0-baseline` retain `042c62ec8eafbc69cff8d3be5ba89a88604d4e9e`. The 0.2 ledger below is historical. [Scope and validation](V03_DEVELOPMENT.md)
+
+## Morph 0.2
+
 2026-11-22 · 开发分支 `codex/t01-t04-autonomous`。初始工作区只有规格和脚本，已保存初始提交 9e920fc。已核实 origin 为 Lance-Gan/Morph、PRIVATE。
 
 | 阶段 | 状态 | 验收证据 |
