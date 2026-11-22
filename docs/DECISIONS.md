@@ -29,3 +29,9 @@ Use PDFKit and Vision for text, and read local Open XML parts for Word structure
 The 0.2 file queue, publication receipts and Finder integration already protect user work. Keep these components and validate new operations against them. Concentrate the visual change in the native presentation layer. Simple exports should remain one action. Larger media jobs and document exports open a review surface backed by the same encoder or slide plan used for delivery.
 
 Finder's Services entry supplies selected URLs; global AppKit mouse events do not. A user-triggered read of file URLs copied from Finder adds a fast route with no global listeners, accessibility grant or system shortcut changes. Keep ordinary clipboard text outside this intake.
+
+## ADR 009 — Make the file ring a separate background action
+
+The November 22 correction makes the system-wide in-place overlay the P0 delivery. The earlier copy-and-open proposal is superseded. A borderless nonactivating NSPanel owns transient selection, placement and drag acceptance. A single persisted queue serves both the ring and the workbench. The ring independently inspects the selected bytes, freezes the resulting options for this interaction and matches the delivered pasteboard again before enqueueing a drop. An activity message is mouse-transparent. Status-item clicks, Open With and the original conversion Service still open the workbench explicitly.
+
+A Finder Service shortcut supplies selected URLs without Automation. An optional Finder-only Carbon hotkey can ask for selected URLs using Apple events. The drag path samples mouse/modifier state only during a candidate press, reads the drag pasteboard only after a fresh declaration and receives the final native drop. A secondary-button observation experiment has no conversion target and cannot swallow Finder's click. The app starts as an accessory and registers at login only if enabled by the user.

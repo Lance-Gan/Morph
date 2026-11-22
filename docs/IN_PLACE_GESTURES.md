@@ -1,0 +1,41 @@
+# In-place file gestures
+
+## Using the drag ring
+
+1. Start Morph. In Finder, select one or more images that share an output format, for example two JPEGs.
+2. Start dragging the files and press Shift. You can also hold Shift before you start dragging. Once the ring appears you can release Shift and continue dragging.
+3. Move onto the desired format and release the mouse there. A drop on PNG creates converted copies. The source selection stays in Finder. Dropping in the center or away from a format performs no Morph conversion.
+
+The workflow settings let you change the drag modifier to Option or turn off the drag ring. An external app can also participate when it starts an actual drag with existing local file URLs. For example, some library apps provide only thumbnails or promised exports. Those payloads cannot open the ring. A mounted volume may be represented by a local file URL, and the conversion engine still checks the actual file and destination.
+
+## Implementation
+
+The menu-bar app installs a passive AppKit mouse-down monitor. Between gestures there is no polling timer. A primary press records the source process, pointer location and ownership count of the named drag pasteboard. While the button stays down a common-mode timer samples at 30 Hz. It inspects file URL items only after movement of at least six points, a new drag pasteboard ownership count, and the chosen modifier. Source process identity must continue to match the frontmost app. The monitor never reads or changes the general clipboard. [Apple event monitors](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/MonitoringEvents/MonitoringEvents.html) · [Pasteboard ownership](https://developer.apple.com/documentation/appkit/nspasteboard/changecount) · [Pasteboard access behavior](https://developer.apple.com/documentation/appkit/nspasteboard/accessbehavior-swift.enum)
+
+An eligible payload must have a local file URL for every item. The callback receives the ordered URLs and an AppKit screen point. It fires at most once per press. The source app keeps control of the drag. The overlay is responsible for checking the actual AppKit dragging session, its copy permission, the final file URLs and the chosen format before enqueuing a conversion. [Apple dragging destinations](https://developer.apple.com/documentation/appkit/nsdraggingdestination)
+
+Mouse release, an additional pressed button, a change of foreground process or a replacement drag pasteboard ends the observation. A genuine destination update can extend the ring while the pointer stays still. An unconfirmed ring expires after 15 seconds without a destination update. A destination that received the drag can also get AppKit's end notification when the source cancels with Escape or the drop finishes elsewhere. An observer which has never received the drag has no authoritative session-end notification. No global keyboard listener is installed. [Current button state](https://developer.apple.com/documentation/appkit/nsevent/pressedmousebuttons) · [Drag end notification](https://developer.apple.com/documentation/appkit/nsdraggingdestination/draggingended(_:))
+
+## Secondary-button experiment
+
+The right-hold observer ships off and has an independent setting. With it enabled, a Finder secondary-button hold of at least 650 ms within five points reports an observation. Morph stores the last observation time for diagnosis. The observer never queries Finder selection, changes the system event, closes the Finder menu or launches a conversion. Ordinary secondary clicks and Control-click continue to use Finder's native menu. The drag gesture and the experiment request no Accessibility, Input Monitoring or Automation grant. [Apple global monitor behavior](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/MonitoringEvents/MonitoringEvents.html)
+
+## Source review
+
+| Reference | Relevant behavior | Morph decision |
+| --- | --- | --- |
+| Swivel | Arms on external primary mouse-down and polls button, drag pasteboard generation and modifier state. Its drag watcher treats a modifier already down at drag start as selection intent. | Use a fresh pasteboard generation and explicit file URLs. Support the modifier being held before movement for users of alternative input devices. [DragWatcher.swift](https://github.com/jonathanlotan/Swivel/blob/main/Converter/App/ShiftDrag/DragWatcher.swift) · [MIT license](https://github.com/jonathanlotan/Swivel/blob/main/LICENSE) |
+| FileToX | Uses event target PID, generation checks, local URL validation and a timer for missed mouse-up delivery. Its configurable shortcuts also consume keyboard state. | Use the source PID and a release check. Observe mouse-down only and sample the chosen modifier during a hold. [GlobalDragMonitor.swift](https://github.com/mabyko/FileToX/blob/main/Sources/Platform/GlobalDragMonitor.swift) · [DragPasteboardGate.swift](https://github.com/mabyko/FileToX/blob/main/Sources/Platform/DragPasteboardGate.swift) · [MIT license](https://github.com/mabyko/FileToX/blob/main/LICENSE) |
+
+The implementation adds no third-party code, dependencies or cost.
+
+## Validation
+
+On November 22, 2026, the focused suite passed on macOS 26.6.1, arm64, using Xcode 26.2. The final command exited 0 with six tests and zero failures. They exercise the modifier in either order, multiple simultaneous buttons, a change of source, stale and mixed pasteboards, one presentation per gesture, cancellation timeout, the right-hold threshold and independent observer installation/removal. A mixed-payload regression exposed Foundation preserving an encoded null character in a file URL; validation now rejects that representation before interpreting the URL. The test writes a unique AppKit pasteboard and installs real observers. No input is sent to another application.
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test \
+  --scratch-path build/media03-swift --filter InPlaceGestureTests -Xswiftc -warnings-as-errors
+```
+
+The focused test log is at `build/evidence/p0-gesture-tests.log`. Physical Finder drag, native menu behavior, cross-application file providers and foreground-window results require separate end-to-end observation. See the [project testing ledger](TESTING.md) for completed product checks.

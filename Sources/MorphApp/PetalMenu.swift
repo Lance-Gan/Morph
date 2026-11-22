@@ -80,11 +80,12 @@ struct PanelMaterial<S: Shape>: ViewModifier {
     }
 }
 
-private struct SourceArtwork: View {
+struct SourceArtwork: View {
     let url: URL
     @State private var image: NSImage?
     @State private var kind = "File"
     let multiple: Bool
+    var compact = false
     var body: some View {
         VStack(spacing: 5) {
             Group {
@@ -92,13 +93,13 @@ private struct SourceArtwork: View {
                     Image(nsImage: image).resizable().scaledToFit()
                 } else {
                     Image(systemName: multiple ? "doc.on.doc.fill" : "doc.fill")
-                        .symbolRenderingMode(.hierarchical).font(.system(size: 34))
+                        .symbolRenderingMode(.hierarchical).font(.system(size: compact ? 19 : 34))
                 }
             }
-            .frame(width: 74, height: 43)
+            .frame(width: compact ? 44 : 74, height: compact ? 25 : 43)
             .clipShape(RoundedRectangle(cornerRadius: 5))
             .accessibilityHidden(true)
-            if !multiple {
+            if !multiple && !compact {
                 Text(kind).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
             }
         }
@@ -107,8 +108,9 @@ private struct SourceArtwork: View {
             kind = "File"
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let limit = (compact ? 12 : 128) * 1024 * 1024
             let task = Task.detached(priority: .utility) { () -> (CGImage?, String) in
-                guard let data = try? LocalFileIO.read(url) else { return (nil, "Unavailable") }
+                guard let data = try? LocalFileIO.read(url, limit: limit) else { return (nil, "Unavailable") }
                 let document: String
                 if data.starts(with: "%PDF-".utf8) { document = "PDF" }
                 else if data.starts(with: [0x50, 0x4b, 0x03, 0x04]) { document = "DOCX" }

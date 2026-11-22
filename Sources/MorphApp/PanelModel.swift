@@ -109,24 +109,31 @@ final class PanelModel: ObservableObject {
         detail = ""
         phase = .detecting
         detecting = Task.detached(priority: .userInitiated) { [self] in
-            var common = Set(OutputFormat.allCases)
-            var current = inputs[0]
             do {
-                for input in inputs {
-                    current = input
-                    try Task.checkCancellation()
-                    let allowed = try Self.access(input) { try Self.targets(for: input) }
-                    common.formIntersection(allowed)
-                }
+                let choices = try Self.commonTargets(for: inputs)
                 try Task.checkCancellation()
-                let choices = OutputFormat.allCases.filter(common.contains)
                 await detected(choices)
             } catch is CancellationError {
                 await detectionFailed(.cancelled, "")
             } catch {
-                await detectionFailed(.failed, Self.message(for: error, source: current))
+                await detectionFailed(.failed, error.localizedDescription)
             }
         }
+    }
+
+    /// Both interfaces inspect the actual bytes before offering an operation.
+    nonisolated static func commonTargets(for inputs: [URL]) throws -> [OutputFormat] {
+        guard !inputs.isEmpty else { return [] }
+        var common = Set(OutputFormat.allCases)
+        for input in inputs {
+            try Task.checkCancellation()
+            do { common.formIntersection(try access(input) { try targets(for: input) }) }
+            catch is CancellationError { throw CancellationError() }
+            catch { throw NSError(domain: "Morph.Selection", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: message(for: error, source: input)
+            ]) }
+        }
+        return OutputFormat.allCases.filter(common.contains)
     }
 
     private nonisolated static func targets(for input: URL) throws -> [OutputFormat] {
@@ -182,8 +189,20 @@ final class PanelModel: ObservableObject {
     private func enqueue(_ format: OutputFormat, directory: URL?, quality: Double, options: ContentOptions) {
         guard phase == .ready, formats.contains(format), !shuttingDown else { return }
         let job = WorkflowJob(inputs: files, format: format, directory: directory, jpegQuality: quality, options: options)
-        jobs.append(job)
         focusedID = job.id
+        submit(job)
+    }
+
+    /// The floating ring owns its selection independently of the workbench.
+    func enqueueOverlay(_ inputs: [URL], format: OutputFormat) -> UUID? {
+        guard !shuttingDown, !inputs.isEmpty else { return nil }
+        let job = WorkflowJob(inputs: inputs, format: format, directory: outputDirectory, jpegQuality: jpegQuality, options: contentOptions)
+        submit(job)
+        return job.id
+    }
+
+    private func submit(_ job: WorkflowJob) {
+        jobs.append(job)
         refreshSelection(job)
         persist()
         pump()

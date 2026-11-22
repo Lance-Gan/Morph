@@ -32,7 +32,7 @@ final class PanelRenderTests: XCTestCase {
     }
 
     @available(macOS 14.4, *)
-    private nonisolated static func captureWindow(number: Int, size: CGSize) async throws -> CGImage {
+    nonisolated static func captureWindow(number: Int, size: CGSize) async throws -> CGImage {
         let content = try await SCShareableContent.currentProcess
         let target = try XCTUnwrap(content.windows.first { Int($0.windowID) == number })
         let filter = SCContentFilter(desktopIndependentWindow: target)

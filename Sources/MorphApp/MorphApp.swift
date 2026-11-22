@@ -7,7 +7,7 @@ enum MorphApp {
         let app = NSApplication.shared
         let delegate = AppDelegate(model: PanelModel(storeURL: WorkflowStore.applicationURL))
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(.accessory)
         withExtendedLifetime(delegate) { app.run() }
     }
 }
@@ -16,12 +16,21 @@ enum MorphApp {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model: PanelModel
     private var terminating = false
+    private var serviceRequest: Task<Void, Never>?
     init(model: PanelModel = PanelModel()) {
         self.model = model
         super.init()
     }
 
-    private var window: NSWindow?
+    private(set) var window: NSWindow?
+    private lazy var overlay = InPlaceOverlay(model: model)
+    private lazy var gestures = InPlaceGestureMonitor(onDrag: { [weak self] files, point in
+        self?.overlay.show(files, at: point, trigger: .drag)
+    }, onEnd: { [weak self] in self?.overlay.dragEnded() })
+    private lazy var shortcut = FinderOverlayShortcut(onSelection: { [weak self] files, point in
+        self?.overlay.show(files, at: point, trigger: .shortcut)
+    }, onFailure: { [weak self] reason, point in self?.overlay.notice(reason, at: point) })
+
     private var statusItem: NSStatusItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -54,7 +63,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         statusItem = makeStatusItem()
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
-        showPanel()
+        applyGesturePreferences()
+        gestures.onRightHoldObserved = { _ in
+            UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "observedRightHoldAt")
+        }
+        overlay.destinationActivity = { [weak self] in self?.gestures.noteDestinationActivity() }
+        gestures.start()
+        shortcut.start()
+        NotificationCenter.default.addObserver(self, selector: #selector(applyGesturePreferences),
+            name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    @objc private func applyGesturePreferences() {
+        let defaults = UserDefaults.standard
+        gestures.observesDrag = !defaults.bool(forKey: "disableDragRing")
+        gestures.observesRightClick = defaults.bool(forKey: "observeRightHold")
+        gestures.dragModifier = defaults.string(forKey: "dragRingModifier") == "Option" ? .option : .shift
+    }
+
+    @objc func showMorphRing(_ board: NSPasteboard, userData: String?,
+                            error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        let urls = FinderFiles.urls(from: board)
+        guard !urls.isEmpty else {
+            error.pointee = "Select local files in Finder."
+            return
+        }
+        let point = NSEvent.mouseLocation
+        serviceRequest?.cancel()
+        serviceRequest = Task { [weak self] in
+            guard let self else { return }
+            // Services can transiently activate its provider. Hand key ownership
+            // back to the calling Finder before ordering the nonactivating panel.
+            guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { return }
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+                NSApp.yieldActivation(to: finder)
+                _ = finder.activate(options: [])
+                for _ in 0..<20 where !finder.isActive && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(15)) }
+            }
+            guard !Task.isCancelled, finder.isActive else { return }
+            overlay.show(urls, at: point, trigger: .shortcut)
+        }
     }
 
     func makeStatusItem() -> NSStatusItem {
@@ -106,6 +154,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !terminating {
             terminating = true
+            gestures.stop()
+            shortcut.stop()
+            overlay.dismiss()
             Task {
                 await model.finishForTermination()
                 sender.reply(toApplicationShouldTerminate: true)
@@ -121,7 +172,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    @objc private func hidePanel() { window?.orderOut(nil) }
+    @objc private func hidePanel() {
+        window?.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if notification.object as? NSWindow === window { NSApp.setActivationPolicy(.accessory) }
+    }
 
     @objc private func chooseFiles() {
         showPanel()
@@ -131,6 +189,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc func showPanel() { presentPanel(atPointer: false) }
 
     private func presentPanel(atPointer: Bool) {
+        overlay.dismiss()
+        NSApp.setActivationPolicy(.regular)
         if window == nil {
             let panel = ConversionWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 480),
                                          styleMask: [.borderless, .closable, .resizable],
@@ -147,7 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.delegate = self
             panel.contentMinSize = NSSize(width: 500, height: 440)
             panel.onEscape = { [weak model] in model?.escape() }
-            model.onDismiss = { [weak panel] in panel?.orderOut(nil) }
+            model.onDismiss = { [weak self] in self?.hidePanel() }
             panel.contentView = NSHostingView(rootView: PanelView(model: model))
             window = panel
         }

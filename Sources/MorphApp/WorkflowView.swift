@@ -1,6 +1,7 @@
 import AppKit
 import ConversionCore
 import SwiftUI
+import ServiceManagement
 
 enum WorkflowSection: String, CaseIterable {
     case activity = "Activity"
@@ -18,6 +19,12 @@ struct WorkflowView: View {
     @State private var presetName = ""
     @State private var presetFormat = OutputFormat.jpeg
     @State private var expandedJob: UUID?
+    @AppStorage("disableDragRing") private var disableDragRing = false
+    @AppStorage("dragRingModifier") private var dragRingModifier = "Shift"
+    @AppStorage("observeRightHold") private var observeRightHold = false
+    @AppStorage("observedRightHoldAt") private var observedRightHoldAt = 0.0
+    @State private var loginStatus = SMAppService.mainApp.status
+    @State private var loginError: String?
 
     init(model: PanelModel, section: WorkflowSection = .activity) {
         self.model = model
@@ -115,6 +122,35 @@ struct WorkflowView: View {
     }
 
     @ViewBuilder private var options: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Finder file ring").font(.headline)
+            Toggle("Show the ring during file drags", isOn: Binding(get: { !disableDragRing }, set: { disableDragRing = !$0 }))
+            Picker("Drag modifier", selection: $dragRingModifier) {
+                Text("Shift").tag("Shift")
+                Text("Option").tag("Option")
+            }.disabled(disableDragRing)
+            Text("Drag a file, press the modifier, then drop on a format. For a selection in Finder, press ⌃⌘M.")
+                .font(.callout).foregroundStyle(.secondary)
+            Toggle("Open Morph at login", isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: { enabled in
+                do {
+                    if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+                    loginError = nil
+                } catch { loginError = error.localizedDescription }
+                loginStatus = SMAppService.mainApp.status
+            }))
+            if loginStatus == .requiresApproval { Button("Open Login Items Settings") { SMAppService.openSystemSettingsLoginItems() } }
+            if let loginError { Text(loginError).font(.caption) }
+            DisclosureGroup("Right-click experiment") {
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Observe a Finder right-button hold", isOn: $observeRightHold)
+                    Text("Finder keeps its contextual menu. This diagnostic records the time of a hold without reading a file or starting a conversion.")
+                    if observeRightHold && observedRightHoldAt > 0 {
+                        Text("Last hold: \(Date(timeIntervalSince1970: observedRightHoldAt).formatted(date: .omitted, time: .standard))")
+                    }
+                }.font(.callout)
+            }
+        }
+        Divider()
         VStack(alignment: .leading, spacing: 8) {
             Text("Save copies to").font(.headline)
             HStack {

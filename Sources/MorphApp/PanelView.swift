@@ -341,7 +341,7 @@ struct PanelView: View {
                     .lineLimit(1).truncationMode(.middle)
                     .padding(.horizontal, 10).frame(height: 25).modifier(PanelMaterial(shape: Capsule()))
             } else {
-                Label(model.phase == .empty ? "Finder → Services → Convert with Morph" : "Originals are preserved",
+                Label(model.phase == .empty ? "Drag a file in Finder and press your ring modifier" : "Originals are preserved",
                       systemImage: model.phase == .empty ? "cursorarrow" : "doc.on.doc")
             }
             Spacer()

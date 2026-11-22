@@ -5,7 +5,7 @@ The November 22 brief authorizes R01–R08 on the separate private development b
 | Scope | Implementation and validation target |
 | --- | --- |
 | R01, R02, R07 | Compare four native visual designs. Prototype the file-centered petal interface with spatial selection and a continuous transition. Capture actual Mac windows over neutral and patterned backgrounds. Check pointer, keyboard, motion and material fallbacks. |
-| R02, R06 | Keep Finder Services and Open With. Add explicit, local pasteboard intake for copied Finder items. Verify a new fast path with real selected files. |
+| P0, R02, R06 | The November 22 correction takes precedence. Deliver a separate native nonactivating file ring, Shift-drag from Finder, selection shortcuts, an observe-only right-hold prototype, actual Finder recordings and focus checks. Preserve the workbench for explicitly invoked operations. |
 | R03, R05 | Offer output previews from the same media encoder as export. Verify resizing, compression, combined image PDFs, PDF page extraction and capability-gated still image codecs. |
 | R03, R04 | Repair mixed-page OCR, missing PDF figures and false headings. Build a real slide plan for faithful conversion and deterministic presentation mode. Expose scope, warnings and page previews before writing editable PPTX. Re-render and edit the results. |
 | R06, R08 | Preserve private queue recovery, validated exclusive output, accessibility and deployment compatibility. Build and install the universal Release package. Record repeatable commands, measurements, evidence and physical hardware limitations. |
