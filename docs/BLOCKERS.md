@@ -18,3 +18,11 @@ The first push of the English v3 baseline documentation timed out on Git HTTPS. 
 The first T05 and petal checkpoints were subsequently confirmed at the private remote. The first T06 transport attempt timed out. Independent anonymous probes of the same official endpoint returned HTTP 401 over the reachable address family and timed out over the other. Retried the normal Git operation with a command-scoped address-family choice. See STATUS for the verified tip.
 
 The system did not grant accessibility API access to the isolated XCTest process. The existing native desktop controller could inspect Morph and Keynote controls. Global VoiceOver speech, physical dual displays, older macOS and Intel hardware were not available in this session. [Coverage and next steps](ROADMAP.md)
+
+## 0.3 P0 physical desktop coverage
+
+The Apple Silicon Mac passed genuine drags from a Finder window and from a separate fullscreen application. A unique physical desktop icon was found, but the window server reported another foreground surface above it before and after Show Desktop. The runner restored the previous state, withheld the drag and removed only the generated fixture. Real desktop-icon drag remains **NOT_VERIFIED** pending a visible test target. Physical multi-display, Intel, legacy appearance and spoken VoiceOver are also outside this run. [Evidence and reproduction](IN_PLACE_OVERLAY_QA.md)
+
+### Private Git transport during 0.3 acceptance
+
+GitHub acknowledged the checkpoint `0c0983b6cff28290b3225334d328744fbbb44412`. During later normal pushes, several authenticated HTTPS connections to the same private repository timed out. The local commits retain the complete tested source and recordings. Each eventual success is checked against the GitHub ref and logged in `build/evidence/v03/remote.tsv`. An HTTP response to a connectivity probe alone does not establish that a push succeeded.

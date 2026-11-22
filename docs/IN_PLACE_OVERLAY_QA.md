@@ -40,3 +40,20 @@ An independent AppKit source supplied three real drag payload types. Its ordinar
 | Gesture cost | On this machine, the enabled monitor consumed 0.079% and 0.090% of one CPU core in two eight-second idle samples. Disabling it consumed 0.003% and 0.005%. The low-rate fallback is restricted to button state while idle. [Implementation and measurement](IN_PLACE_GESTURES.md) |
 
 The independent GUI runner's default XCTest interruption handler selected **Don't Allow** once during a repeat test. The recorded presenter was UserNotificationCenter. The system did not identify the permission or requesting app in the captured activity text. The test harnesses now stop on unexpected dialogs. No grant was made and no TCC setting was reset. [Incident record](OTHER_APP_DRAG_QA.md)
+
+### Reproduce the Finder movie
+
+On a logged-in Mac with Xcode, open the project's Release app once. The recording helper requires macOS 15 or newer and screen capture access held by the operator. The shipping app does not use screen recording for conversion. Run these commands from the repository root. Tests stop if an unexpected dialog blocks input.
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+mkdir -p build/evidence/v03
+xcrun swiftc -swift-version 6 -parse-as-library scripts/record-finder-overlay.swift -o build/evidence/v03/record
+touch build/evidence/v03/record-drag.enabled
+scripts/test-finder-drag.sh build
+scripts/test-finder-drag.sh run
+```
+
+The test creates a uniquely named HEIC, verifies the PNG with ImageIO and retains a movie named `finder-drag-<fixture ID>.mp4` under `build/evidence/v03/`. To test a separately installed copy, set `MORPH_EXPECTED_APP` to that application's absolute path and start that copy before running the test. The fixture window must be visible throughout the gesture.
+
+In the 8.78-second installed Finder recording, the pointer had left the source by 3.46 s and the first captured frame with all three labeled targets was at 3.96 s (about 0.50 s between those observations). The PNG target shows hover feedback at approximately 4.47 s. This includes the XCTest drag trajectory, Finder's drag threshold and the recorder's 150 ms window-filter refresh. The in-process measurements above isolate setup and format inspection.
