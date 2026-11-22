@@ -15,3 +15,7 @@
 新增付费为零。发布构建使用 macOS 提供的 Vision、PDFKit、Core Text、Quick Look、ImageIO 和 zlib。可编辑 PPTX 由项目内 Swift 写入器生成，使用 Open XML 原生文本、表格、图片、图表和嵌入的工作簿。用户文件留在本机。
 
 仅开发验收使用环境已有的 LibreOffice、python-pptx、PDF 读取工具与本机 Keynote。测试用独立配置处理项目合成文件。以上工具不随 DMG 分发，应用运行不依赖它们。没有添加模型权重、账号授权、付费 CI、托管服务或外部转换 API。Docling、Pandoc、PptxGenJS、MLX 留作复杂文档质量评测候选，相关许可见 [依赖档案](DEPENDENCIES_LICENSES.md)。
+
+## Morph 0.3 file ring
+
+The shipping overlay adds AppKit, SwiftUI, Carbon hotkeys and ServiceManagement from Apple's SDK. ScreenCaptureKit, XCTest and an optional local FFmpeg executable are used to make QA evidence. No new purchase, paid API, hosted service, developer subscription, model download or runtime third-party dependency was introduced. Third-party screenshots and demo media remain on their publishers' sites. The private repository contains original Morph source and synthetic evidence. [Source and license review](IN_PLACE_OVERLAY_RESEARCH.md)

@@ -21,6 +21,8 @@ case "${1:-build}" in
   run|repeat)
     if [[ "$1" == repeat ]]; then export TEST_RUNNER_MORPH_OTHER_REPEAT_ONLY=1; fi
     root=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Other-App.XXXXXXXX")
+    touch "$root/run.active"
+    trap 'unlink "$root/run.active"' EXIT
     cp tests/fixtures/red-white-64x32.heic "$root/Sample.heic"
     export TEST_RUNNER_MORPH_OTHER_ROOT="$root"
     export TEST_RUNNER_MORPH_OTHER_LAB="$lab"

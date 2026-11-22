@@ -1,4 +1,5 @@
 import AppKit
+import Darwin
 import ImageIO
 import UniformTypeIdentifiers
 import XCTest
@@ -10,6 +11,18 @@ final class OtherAppDragTests: XCTestCase {
         let root = try XCTUnwrap(env["MORPH_OTHER_ROOT"]).withURL
         let lab = try XCTUnwrap(env["MORPH_OTHER_LAB"]).withURL
         let expected = try XCTUnwrap(env["MORPH_TESTED_BUNDLE"]).withURL.resolvingSymlinksInPath()
+        let interrupted = root.appendingPathComponent("system-ui-interrupted")
+        guard !FileManager.default.fileExists(atPath: interrupted.path) else {
+            throw XCTSkip("A system dialog interrupted this isolated test run.")
+        }
+        addUIInterruptionMonitor(withDescription: "Stop the dedicated runner before interacting with any dialog") { _ in
+            // XCTest appends system handlers underneath user handlers. Never return to the
+            // framework from this interruption and never send any event to its UI element.
+            FileHandle.standardError.write(Data("MORPH_QA_STOP_SYSTEM_UI\n".utf8))
+            try? Data().write(to: interrupted)
+            Darwin._exit(78)
+        }
+
         _ = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "app.morph.local").first {
             $0.bundleURL?.resolvingSymlinksInPath().path == expected.path
         })

@@ -64,3 +64,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer \
 ```
 
 Quit the installed copy before removing the temporary directory. Open `build/Morph.app` to return to the project build. The normal installation and removal steps are in the [installation guide](../Resources/Install.txt).
+
+## Morph 0.3 P0 local installer
+
+The local universal disk image contains 0.3.0, build 3. QA verified the disk image, mounted it read-only, copied its application into a new isolated Applications directory and ejected the image. The copied application passed strict ad-hoc signature verification. Its files matched the signed ZIP; the Mach-O contains arm64 and x86_64. A fresh launch from the ejected image's installed copy reached finished launching in 572.6 ms, in accessory mode, with zero titled Morph windows on screen. Products and logs are local: `build/Morph.app`, `build/Morph-0.3.0-macOS-dev.dmg`, `build/evidence/v03/package-verification.log` and `install-launch.log`. The user’s Applications folder was not modified. Intel execution, older macOS hardware, Developer ID signing and notarization were outside this local package check.

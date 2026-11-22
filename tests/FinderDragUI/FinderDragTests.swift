@@ -7,6 +7,14 @@ import XCTest
 
 /// Drives only Apple's Finder and the shipping Morph binary. No conversion or ring code is linked.
 final class FinderDragTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        continueAfterFailure = false
+        addUIInterruptionMonitor(withDescription: "Stop on system or application dialogs") { _ in
+            XCTFail("A system or application dialog blocked UI automation. No dialog action was taken.")
+            return true
+        }
+    }
     @MainActor func testShiftDragFinderFileOntoPNG() async throws { try await shiftDrag(desktop: false) }
     @MainActor func testShiftDragDesktopFileOntoPNG() async throws { try await shiftDrag(desktop: true) }
 
@@ -38,13 +46,17 @@ final class FinderDragTests: XCTestCase {
     @MainActor private func shiftDrag(desktop: Bool) async throws {
         continueAfterFailure = false
         let fixture = try Fixture(desktop: desktop)
-        XCTAssertEqual(try Data(contentsOf: fixture.input), fixture.original)
+        if !desktop { XCTAssertEqual(try Data(contentsOf: fixture.input), fixture.original) }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let expectedApp = root.appendingPathComponent("build/Morph.app").resolvingSymlinksInPath()
+        let requested = ProcessInfo.processInfo.environment["MORPH_EXPECTED_APP"]
+        let expectedApp = (requested.map { URL(fileURLWithPath: $0) } ?? root.appendingPathComponent("build/Morph.app")).resolvingSymlinksInPath()
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: "app.morph.local")
         try XCTSkipUnless(running.contains { $0.bundleURL?.resolvingSymlinksInPath().path == expectedApp.path },
-                          "Launch this checkout’s build/Morph.app before running the interactive test.")
+                          "Launch the expected Morph.app before running the interactive test.")
         let finder = XCUIApplication(bundleIdentifier: "com.apple.finder")
+        let finderPID = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier)
+        var toggledDesktop = false
+        defer { if toggledDesktop { finder.typeKey(.F11, modifierFlags: .function) } }
         let source: XCUIElement
         var finderFrame: CGRect?
         var window: XCUIElement?
@@ -52,20 +64,56 @@ final class FinderDragTests: XCTestCase {
             // Never open the Desktop in a Finder window. A concealed icon is an explicit skip.
             let query = fixture.namedFile(in: finder, ext: "heic")
             try XCTSkipUnless(query.firstMatch.waitForExistence(timeout: 5), "The unique desktop fixture is hidden from Finder.")
-            let found = query.allElementsBoundByIndex.first { item in
-                guard item.isHittable, item.frame.width > 0 else { return false }
-                return isDesktopIcon(at: item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).screenPoint,
-                                     finderPID: finder.processID)
+            func visibleMatch() -> XCUIElement? {
+                query.allElementsBoundByIndex.first { item in
+                    guard item.frame.width > 0 else { return false }
+                    let p = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).screenPoint
+                    let desktop = isDesktopIcon(at: p, finderPID: finderPID)
+                    FileHandle.standardError.write(Data(("MORPH_DESKTOP_CHECK frame=\(item.frame) hittable=\(item.isHittable) desktopLayer=\(desktop)\n").utf8))
+                    return item.isHittable && desktop
+                }
             }
-            source = try XCTUnwrap(found, "Desktop fixture is covered, hidden, or behind an ordinary window. No pointer input was sent.")
+            var found = visibleMatch()
+            if found == nil {
+                finder.typeKey(.F11, modifierFlags: .function)
+                toggledDesktop = true
+                try await Task.sleep(for: .milliseconds(850))
+                found = visibleMatch()
+            }
+            guard let found else { throw XCTSkip("The named fixture remained obscured or inaccessible after Show Desktop. No drag was sent.") }
+            source = found
         } else {
             NSWorkspace.shared.activateFileViewerSelecting([fixture.input])
             let named = finder.windows[fixture.folder.lastPathComponent]
             XCTAssertTrue(named.waitForExistence(timeout: 8), "The named fixture folder must be visible in Finder.")
+            finder.activate()
             window = named
             finderFrame = named.frame
             let matches = fixture.namedFile(in: named, ext: "heic")
-            source = try XCTUnwrap(matches.allElementsBoundByIndex.first(where: { $0.isHittable && $0.frame.width > 0 }))
+            let readyBy = ContinuousClock.now + .seconds(6)
+            var target: XCUIElement?
+            repeat {
+                let candidates = matches.allElementsBoundByIndex
+                target = candidates.first(where: { $0.isHittable && $0.frame.width > 0 })
+                if target == nil { try await Task.sleep(for: .milliseconds(150)) }
+            } while target == nil && ContinuousClock.now < readyBy
+            if target == nil, let display = screenVisibleFrame(at: CGPoint(x: named.frame.midX, y: named.frame.midY)) {
+                // Only reposition our named synthetic Finder window. A floating inspector
+                // can otherwise cover the first icon in several cascading QA windows.
+                let from = named.coordinate(withNormalizedOffset: .init(dx: 0.36, dy: 0.06))
+                if frontWindow(at: from.screenPoint, matches: named.frame, owner: finderPID) {
+                    let dx = display.minX + 24 - named.frame.minX
+                    let dy = display.minY + 46 - named.frame.minY
+                    from.click(forDuration: 0.2, thenDragTo: from.withOffset(.init(dx: dx, dy: dy)))
+                    try await Task.sleep(for: .milliseconds(500))
+                    finderFrame = named.frame
+                }
+                target = matches.allElementsBoundByIndex.first { item in
+                    let point = CGPoint(x: item.frame.midX, y: item.frame.midY)
+                    return item.frame.width > 0 && frontWindow(at: point, matches: named.frame, owner: finderPID)
+                }
+            }
+            source = try XCTUnwrap(target, "The named fixture must be visible and hittable in its Finder window.")
             if source.elementType == .image, source.frame.width >= 48, source.frame.height >= 48 {
                 let from = source.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
                 let center = named.coordinate(withNormalizedOffset: .init(dx: 0.55, dy: 0.52))
@@ -112,12 +160,21 @@ final class FinderDragTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path), "The opt-in recorder did not start.")
         }
         if desktop {
-            try XCTSkipUnless(isDesktopIcon(at: origin, finderPID: finder.processID), "Desktop source became obscured.")
+            try XCTSkipUnless(isDesktopIcon(at: origin, finderPID: finderPID), "Desktop source became obscured.")
             start.click()
         }
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
         XCUIElement.perform(withKeyModifiers: .shift) {
             start.click(forDuration: 0.2, thenDragTo: end, withVelocity: .init(rawValue: 85), thenHoldForDuration: 0.7)
+        }
+        if desktop {
+            FileHandle.standardError.write(Data(("MORPH_DESKTOP_DROPPED " + fixture.id + "\n").utf8))
+            let marker = fixture.evidence.appendingPathComponent("desktop-verified")
+            let deadline = ContinuousClock.now + .seconds(12)
+            while !FileManager.default.fileExists(atPath: marker.path), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+            XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path), "The operator did not confirm a decoded PNG beside the desktop fixture.")
+            XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
+            return
         }
         let deadline = ContinuousClock.now + .seconds(10)
         while !FileManager.default.fileExists(atPath: fixture.output.path), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
@@ -145,9 +202,22 @@ final class FinderDragTests: XCTestCase {
         guard let top = NSScreen.screens.first?.frame.maxY else { return false }
         let location = NSPoint(x: point.x, y: top - point.y)
         let number = NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0)
-        guard number > 0, let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[CFString: Any]],
-              let hit = windows.first, let owner = hit[kCGWindowOwnerPID] as? Int32, let layer = hit[kCGWindowLayer] as? Int else { return false }
-        return owner == finderPID && layer < CGWindowLevelForKey(.normalWindow)
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
+        var finderSurface = false, foregroundCover = false, hitIsFinderDesktop = false
+        for info in list {
+            guard let values = info[kCGWindowBounds] as? [String: CGFloat],
+                  let x = values["X"], let y = values["Y"], let w = values["Width"], let h = values["Height"],
+                  CGRect(x: x, y: y, width: w, height: h).contains(point),
+                  let layer = info[kCGWindowLayer] as? Int, let pid = info[kCGWindowOwnerPID] as? Int32 else { continue }
+            if layer == CGWindowLevelForKey(.desktopIconWindow), pid == finderPID {
+                finderSurface = true
+                hitIsFinderDesktop = (info[kCGWindowNumber] as? Int) == number
+                break
+            }
+            if layer >= CGWindowLevelForKey(.normalWindow) { foregroundCover = true }
+        }
+        FileHandle.standardError.write(Data(("MORPH_DESKTOP_LAYER finderSurface=\(finderSurface) coveringForeground=\(foregroundCover) directHit=\(hitIsFinderDesktop)\n").utf8))
+        return finderSurface && !foregroundCover && hitIsFinderDesktop
     }
 
     @MainActor func testFinderPreservesContextMenu() async throws {
@@ -161,9 +231,35 @@ final class FinderDragTests: XCTestCase {
         source.rightClick()
         defer { finder.typeKey(.escape, modifierFlags: []) }
         try await Task.sleep(for: .milliseconds(850))
-        let getInfo = finder.menuItems.matching(NSPredicate(format: "title IN %@ OR label IN %@", ["Get Info", "显示简介"], ["Get Info", "显示简介"])).firstMatch
-        XCTAssertTrue(getInfo.exists && getInfo.isHittable, "Finder’s own file context menu should remain open.")
+        let getInfo = finder.menuItems.matching(NSPredicate(format: "title IN %@ OR label IN %@", ["Get Info", "显示简介"], ["Get Info", "显示简介"]))
+        let itemVisible = getInfo.allElementsBoundByIndex.contains { $0.isHittable }
+        let pid = try XCTUnwrap(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier)
+        // Finder's contextual menu has a separate WindowServer menu surface. Only compare owner PID, level and geometry.
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[CFString: Any]] ?? []
+        let origin = source.frame
+        let nearbyMenu = list.contains { info in
+            guard (info[kCGWindowOwnerPID] as? Int32) == pid,
+                  let level = info[kCGWindowLayer] as? Int, level >= CGWindowLevelForKey(.popUpMenuWindow),
+                  let bounds = info[kCGWindowBounds] as? [String: CGFloat],
+                  let x = bounds["X"], let y = bounds["Y"], let w = bounds["Width"], let h = bounds["Height"] else { return false }
+            return w > 95 && h > 70 && CGRect(x: x, y: y, width: w, height: h).insetBy(dx: -20, dy: -20).intersects(origin)
+        }
+        FileHandle.standardError.write(Data(("MORPH_CONTEXT_MENU hittableSystemItem=\(itemVisible) finderPopupAtFixture=\(nearbyMenu)\n").utf8))
+        XCTAssertTrue(itemVisible || nearbyMenu, "Finder’s own file context menu should remain open.")
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
+    }
+
+    private func frontWindow(at point: CGPoint, matches frame: CGRect, owner: pid_t) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
+        for window in windows {
+            guard let bounds = window[kCGWindowBounds as String] as? [String:Any],
+                  let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
+                  (window[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 else { continue }
+            return window[kCGWindowOwnerPID as String] as? pid_t == owner &&
+                abs(rect.minX - frame.minX) < 2 && abs(rect.minY - frame.minY) < 2 &&
+                abs(rect.width - frame.width) < 2 && abs(rect.height - frame.height) < 2
+        }
+        return false
     }
 
     @MainActor private func screenVisibleFrame(at point: CGPoint) -> CGRect? {

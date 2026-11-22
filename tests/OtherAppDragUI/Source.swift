@@ -93,6 +93,13 @@ final class SourceDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
+        // Also close the fixture if the independent runner stops on an interruption.
+        let marker = root.appendingPathComponent("run.active")
+        let timer = Timer(timeInterval: 0.4, repeats: true) { _ in
+            guard !FileManager.default.fileExists(atPath: marker.path) else { return }
+            MainActor.assumeIsolated { NSApp.terminate(nil) }
+        }
+        RunLoop.main.add(timer, forMode: .common)
         log("window ready")
         if mode == "full" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { window.toggleFullScreen(nil) }

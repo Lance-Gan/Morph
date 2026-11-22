@@ -9,6 +9,7 @@ case "${1:-build}" in
   build) xcodebuild "${args[@]}" build-for-testing ;;
   run|desktop|context)
     mode=$1
+    export TEST_RUNNER_MORPH_EXPECTED_APP="${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}"
     evidence="$PWD/build/evidence/v03"
     mkdir -p "$evidence"
     staged=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Finder-QA.XXXXXXXX")
@@ -19,6 +20,7 @@ case "${1:-build}" in
     cp "$staged/red-white-64x32.heic" "$source_dir/Morph test $id.heic"
     export TEST_RUNNER_MORPH_DRAG_HANDOFF="$staged"
     export TEST_RUNNER_MORPH_DRAG_FIXTURE_ID="$id"
+    export TEST_RUNNER_MORPH_EXPECTED_APP="${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}"
     test_name=testShiftDragFinderFileOntoPNG
     if [[ "$mode" == desktop ]]; then
       # The UI runner only queries the generated filename. These named preferences are read-only.
@@ -41,7 +43,7 @@ case "${1:-build}" in
         # Unlink only the unique fixture created by this run, and only when its verified bytes still match.
         if [[ -f "$desktop_input" && ! -L "$desktop_input" && "$(stat -f '%i' "$desktop_input")" == "$input_inode" &&
               "$(shasum -a 256 "$desktop_input" | cut -d' ' -f1)" == "$source_hash" ]]; then /bin/unlink "$desktop_input"; fi
-        expected=$(sed -n 's/^MORPH_PNG_VERIFIED \([a-f0-9]\{64\}\)$/\1/p' "$staged/xcodebuild.log" 2>/dev/null | head -1)
+        expected=$(cat "$staged/desktop-verified" 2>/dev/null || true)
         if [[ -n "$expected" && -f "$desktop_output" && ! -L "$desktop_output" &&
               "$(shasum -a 256 "$desktop_output" | cut -d' ' -f1)" == "$expected" ]]; then /bin/unlink "$desktop_output"; fi
       }
@@ -67,6 +69,23 @@ case "${1:-build}" in
         while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_STOP $id" "$log"; do sleep 0.2; done
         touch "$movie.stop"
       fi
+    fi
+    if [[ "$mode" == desktop ]]; then
+      while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_DESKTOP_DROPPED $id" "$log"; do sleep 0.2; done
+      for ((i=0; i<40; i++)); do
+        if [[ -f "$desktop_output" && ! -L "$desktop_output" ]]; then
+          info=$(sips -g format -g pixelWidth -g pixelHeight "$desktop_output" 2>/dev/null || true)
+          if [[ "$info" == *"format: png"* && "$info" == *"pixelWidth: 64"* && "$info" == *"pixelHeight: 32"* ]] &&
+               cmp -s "$desktop_input" "$staged/red-white-64x32.heic" &&
+               sips -s format tiff "$desktop_output" --out "$staged/decoded.tiff" >/dev/null; then
+            shasum -a 256 "$desktop_output" | cut -d' ' -f1 > "$staged/desktop-verified"
+            echo "Verified Desktop PNG, 64 × 32, decoded to TIFF; HEIC unchanged."
+          fi
+          break
+        fi
+        if ! kill -0 "$test_pid" 2>/dev/null; then break; fi
+        sleep 0.2
+      done
     fi
     status=0
     wait "$test_pid" || status=$?
