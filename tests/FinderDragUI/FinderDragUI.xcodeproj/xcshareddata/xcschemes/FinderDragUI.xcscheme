@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme version="1.7" LastUpgradeVersion="2620">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries><BuildActionEntry buildForTesting="YES" buildForRunning="NO" buildForProfiling="NO" buildForArchiving="NO" buildForAnalyzing="NO">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="010000000000000000000008" BuildableName="FinderDragUI.xctest" BlueprintName="FinderDragUI" ReferencedContainer="container:FinderDragUI.xcodeproj"/>
+    </BuildActionEntry></BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug"><Testables><TestableReference skipped="NO" parallelizable="NO">
+    <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="010000000000000000000008" BuildableName="FinderDragUI.xctest" BlueprintName="FinderDragUI" ReferencedContainer="container:FinderDragUI.xcodeproj"/>
+  </TestableReference></Testables></TestAction>
+</Scheme>

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 — In-place file conversion
+
+November 22, 2026 · Build 3 · Private development
+
+- Morph starts in the menu bar. Hold Shift while dragging local files to open a ring beside the pointer. Drop on a compatible format to queue a conversion. Options offers an alternative Option modifier and an optional login item.
+- Added **Show Morph Ring**, a Finder Service with a suggested **⇧⌘M** shortcut. **⌃⌘M** offers a second Finder entry while Morph is running, using an explicit Automation request for the selected files. The existing **Convert with Morph** Service still opens the full workbench. [Keyboard entries](docs/FINDER_SHORTCUT.md)
+- Added a nonactivating ring with labeled targets, directional keyboard navigation, a searchable overflow list for larger format sets, and nearby progress and result messages. The ring shares the existing conversion queue, destination, settings and collision-safe delivery.
+- Added an independently switchable Finder right-hold diagnostic. A stationary hold records its time. Finder continues to handle its context menu. [Gesture implementation and tests](docs/IN_PLACE_GESTURES.md)
+- Documented the input and window choices, the public APIs used, the interaction references and separate runtime checks. [In-place research](docs/IN_PLACE_OVERLAY_RESEARCH.md) · [Verification ledger](docs/TESTING.md)
+
 ## 0.2.0 — Local development build
 
 November 22, 2026 · Build 2

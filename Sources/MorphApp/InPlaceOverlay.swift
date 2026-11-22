@@ -35,6 +35,7 @@ final class FileActionPanel: NSPanel {
 final class InPlaceOverlay: NSObject, NSWindowDelegate {
     let state = InPlaceRingState()
     var destinationActivity: (() -> Void)?
+    private static let measuresLatency = ProcessInfo.processInfo.environment["MORPH_GESTURE_QA"] == "1"
     private let model: PanelModel
     private(set) var panel: FileActionPanel?
     private var inputs: [URL] = []
@@ -62,6 +63,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
     }
 
     func show(_ urls: [URL], at point: CGPoint, trigger: OverlayTrigger) {
+        let started = ProcessInfo.processInfo.systemUptime
         dismiss()
         var seen = Set<URL>()
         guard !urls.isEmpty, urls.allSatisfy({ $0.isFileURL && ["", "localhost"].contains($0.host ?? "") }) else {
@@ -88,6 +90,12 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
             case let .success(formats) where !formats.isEmpty:
                 state.formats = formats
                 state.message = nil
+                if Self.measuresLatency {
+                    let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000
+                    let sample = String(format: "[MorphOverlay] %@ eligible to actionable %.1f ms\n", trigger == .drag ? "drag" : "shortcut", elapsed)
+                    FileHandle.standardError.write(Data(sample.utf8))
+                }
+                announce("\(state.name). \(formats.count) available formats.")
             case .success: notice("These files have no common output format.", at: point)
             case let .failure(error): notice(error.localizedDescription, at: point)
             }
@@ -100,6 +108,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         state.message = message
         anchor = point
         display(at: point, keyboard: false)
+        announce(message)
         scheduleDismiss(after: .seconds(6))
     }
 
@@ -237,8 +246,16 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         }
         if !job.status.isPending || job.status == .queued && model.queuePaused {
             observedJob = nil
+            if let message = state.message { announce(message) }
             scheduleDismiss(after: .seconds(job.status == .failed ? 6 : 3))
         }
+    }
+
+    private func announce(_ message: String) {
+        guard NSWorkspace.shared.isVoiceOverEnabled, let panel else { return }
+        NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
+            .announcement: message, .priority: NSAccessibilityPriorityLevel.medium.rawValue
+        ])
     }
 
     private func scheduleDismiss(after delay: Duration) {

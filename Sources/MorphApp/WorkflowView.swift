@@ -129,7 +129,7 @@ struct WorkflowView: View {
                 Text("Shift").tag("Shift")
                 Text("Option").tag("Option")
             }.disabled(disableDragRing)
-            Text("Drag a file, press the modifier, then drop on a format. For a selection in Finder, press ⌃⌘M.")
+            Text("Drag a file, press the modifier, then drop on a format. With files selected in Finder, press ⇧⌘M.")
                 .font(.callout).foregroundStyle(.secondary)
             Toggle("Open Morph at login", isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: { enabled in
                 do {

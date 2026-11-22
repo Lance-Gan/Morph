@@ -131,12 +131,29 @@ final class InPlaceLensTests: XCTestCase {
         _ = try await save("ring-saved")
 
         if #available(macOS 15, *) {
+            state.query = ""
             state.message = "Checking formats…"
             state.feedback = .progress
             state.previewURL = pdf
             state.name = pdf.lastPathComponent
             state.formats = try PanelModel.commonTargets(for: [pdf])
             present(.terrain, dark: false)
+            var picked: OutputFormat?
+            var renderJob: Task<Void, Never>?
+            state.select = { format in
+                picked = format
+                state.feedback = .progress
+                state.message = "Converting…"
+                renderJob = Task {
+                    do {
+                        let output = try await Task.detached { try ConversionEngine().convert(pdf, to: format) }.value
+                        state.feedback = .success
+                        state.message = "Saved " + output.lastPathComponent
+                    } catch {
+                        XCTFail(error.localizedDescription)
+                    }
+                }
+            }
             let probe = LensRefreshProbe()
             let link = panel.displayLink(target: probe, selector: #selector(LensRefreshProbe.tick(_:)))
             defer { link.invalidate() }
@@ -150,10 +167,19 @@ final class InPlaceLensTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(550))
                 state.showsList = true
                 try await Task.sleep(for: .milliseconds(650))
-                state.query = "png"
+                state.query = "jpg"
                 try await Task.sleep(for: .milliseconds(550))
-                state.feedback = .success
-                state.message = "Saved " + result.lastPathComponent
+                // Deliver the mouse sequence only to this process’s result row.
+                let row = CGPoint(x: rect.midX, y: rect.midY - 32)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: row, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+                    panel.sendEvent(event)
+                }
+                await renderJob?.value
+                XCTAssertEqual(picked, .jpeg)
+                XCTAssertTrue(state.message?.hasPrefix("Saved ") == true)
                 try await Task.sleep(for: .milliseconds(650))
                 link.invalidate()
             }

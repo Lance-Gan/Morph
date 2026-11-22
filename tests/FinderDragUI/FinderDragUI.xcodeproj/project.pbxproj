@@ -1,0 +1,21 @@
+// !$*UTF8*$!
+{
+  archiveVersion = 1;
+  classes = {};
+  objectVersion = 56;
+  objects = {
+    010000000000000000000001 = {isa = PBXProject; buildConfigurationList = 010000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 010000000000000000000004; productRefGroup = 010000000000000000000005; projectDirPath = ""; projectRoot = ""; targets = (010000000000000000000008); };
+    010000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (010000000000000000000003); defaultConfigurationName = Debug; };
+    010000000000000000000003 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; MACOSX_DEPLOYMENT_TARGET = 14.0; SDKROOT = macosx; SWIFT_VERSION = 6.0; }; name = Debug; };
+    010000000000000000000004 = {isa = PBXGroup; children = (010000000000000000000006, 010000000000000000000005); sourceTree = "<group>"; };
+    010000000000000000000005 = {isa = PBXGroup; children = (010000000000000000000007); name = Products; sourceTree = "<group>"; };
+    010000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderDragTests.swift; sourceTree = "<group>"; };
+    010000000000000000000007 = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = FinderDragUI.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+    010000000000000000000008 = {isa = PBXNativeTarget; buildConfigurationList = 010000000000000000000009; buildPhases = (01000000000000000000000A); buildRules = (); dependencies = (); name = FinderDragUI; productName = FinderDragUI; productReference = 010000000000000000000007; productType = "com.apple.product-type.bundle.ui-testing"; };
+    010000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (01000000000000000000000B); defaultConfigurationName = Debug; };
+    01000000000000000000000A = {isa = PBXSourcesBuildPhase; files = (01000000000000000000000C); runOnlyForDeploymentPostprocessing = 0; };
+    01000000000000000000000B = {isa = XCBuildConfiguration; buildSettings = { CODE_SIGN_STYLE = Manual; CODE_SIGN_IDENTITY = "-"; GENERATE_INFOPLIST_FILE = YES; PRODUCT_BUNDLE_IDENTIFIER = app.morph.qa.finderdrag; PRODUCT_NAME = FinderDragUI; }; name = Debug; };
+    01000000000000000000000C = {isa = PBXBuildFile; fileRef = 010000000000000000000006; };
+  };
+  rootObject = 010000000000000000000001;
+}

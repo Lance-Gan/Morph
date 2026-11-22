@@ -66,6 +66,12 @@ final class InPlaceGestureMonitor {
     var monitorsDrag: Bool { leftMonitor != nil }
     var monitorsRightClick: Bool { rightMonitor != nil }
     private var timer: Timer?
+    private var pressTimer: Timer?
+    private var lastPolledPress = false
+    private var lastMotionTime = -Double.infinity
+    private var lastMotionFlags: NSEvent.ModifierFlags = []
+    private let diagnostics = ProcessInfo.processInfo.environment["MORPH_GESTURE_QA"] == "1"
+    private var previousDiagnostic = ""
     private var drag: FileDragObservation?
     private var rightHold: RightHoldObservation?
     private var dragBoard: NSPasteboard { NSPasteboard(name: .drag) }
@@ -93,6 +99,7 @@ final class InPlaceGestureMonitor {
         let wasPresenting = drag?.presentedChange != nil
         drag = nil
         rightHold = nil
+        lastMotionTime = -.infinity
         timer?.invalidate()
         timer = nil
         if wasPresenting { onEnd() }
@@ -100,10 +107,23 @@ final class InPlaceGestureMonitor {
 
     private func configureMonitors() {
         if running && observesDrag {
-            if leftMonitor == nil { leftMonitor = install(.leftMouseDown) }
-        } else if let leftMonitor {
-            NSEvent.removeMonitor(leftMonitor)
+            if leftMonitor == nil { leftMonitor = install([.leftMouseDown, .leftMouseDragged, .leftMouseUp]) }
+            if pressTimer == nil {
+                // Recover a down edge even when the source's tracking loop owns the event.
+                // Idle checks sample one button bit; they do not read a pasteboard or a key.
+                lastPolledPress = Self.buttons & 1 != 0
+                let timer = Timer(timeInterval: 0.125, repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.checkForMissedPress() }
+                }
+                timer.tolerance = 0.025
+                pressTimer = timer
+                RunLoop.main.add(timer, forMode: .common)
+            }
+        } else {
+            if let leftMonitor { NSEvent.removeMonitor(leftMonitor) }
             self.leftMonitor = nil
+            pressTimer?.invalidate()
+            pressTimer = nil
             if drag != nil { cancel() }
         }
         if running && observesRightClick {
@@ -113,6 +133,7 @@ final class InPlaceGestureMonitor {
             self.rightMonitor = nil
             if rightHold != nil { cancel() }
         }
+        trace("monitors primary=\(leftMonitor != nil) fallback=\(pressTimer != nil) secondary=\(rightMonitor != nil)")
     }
 
     private func install(_ mask: NSEvent.EventTypeMask) -> Any? {
@@ -122,18 +143,57 @@ final class InPlaceGestureMonitor {
     }
 
     private func mouseDown(_ event: NSEvent) {
+        if event.type == .leftMouseDragged {
+            lastMotionFlags = event.modifierFlags
+            lastMotionTime = ProcessInfo.processInfo.systemUptime
+            if drag != nil { sample() }
+            return
+        }
+        if event.type == .leftMouseUp {
+            lastPolledPress = false
+            if drag != nil { cancel() }
+            trace("primary up")
+            return
+        }
+        if event.type == .leftMouseDown, drag != nil && lastPolledPress { return }
         cancel()
-        guard let source = Self.sourceApplication(event), source.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        let target = Self.sourceApplication(event)
+        trace("down target=\(Self.role(target)) front=\(Self.role(NSWorkspace.shared.frontmostApplication))")
+        guard let source = target, source.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         let point = NSEvent.mouseLocation
         switch event.type {
         case .leftMouseDown where observesDrag:
+            lastPolledPress = true
             drag = FileDragObservation(start: point, change: dragBoard.changeCount,
                                        sourcePID: source.processIdentifier)
+            lastMotionFlags = event.modifierFlags
+            lastMotionTime = ProcessInfo.processInfo.systemUptime
         case .rightMouseDown where observesRightClick && source.bundleIdentifier == "com.apple.finder":
             rightHold = RightHoldObservation(start: point, time: ProcessInfo.processInfo.systemUptime)
         default:
             return
         }
+        startSampling()
+    }
+
+    private static var buttons: Int {
+        let quartzLeft = CGEventSource.buttonState(.combinedSessionState, button: .left)
+        return NSEvent.pressedMouseButtons | (quartzLeft ? 1 : 0)
+    }
+
+    private func checkForMissedPress() {
+        let pressed = Self.buttons & 1 != 0
+        defer { lastPolledPress = pressed }
+        guard pressed, !lastPolledPress, drag == nil, rightHold == nil,
+              let source = NSWorkspace.shared.frontmostApplication,
+              source.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        drag = FileDragObservation(start: NSEvent.mouseLocation, change: dragBoard.changeCount, sourcePID: source.processIdentifier)
+        trace("polled down front=\(Self.role(source)) base=\(dragBoard.changeCount)")
+        startSampling()
+    }
+
+    private func startSampling() {
+        guard timer == nil else { return }
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sample() }
         }
@@ -144,9 +204,12 @@ final class InPlaceGestureMonitor {
 
     private static func sourceApplication(_ event: NSEvent) -> NSRunningApplication? {
         let target = event.cgEvent?.getIntegerValueField(.eventTargetUnixProcessID) ?? 0
-        if target > 0, let pid = pid_t(exactly: target) {
-            return NSRunningApplication(processIdentifier: pid)
+        if target > 0, let pid = pid_t(exactly: target), pid != ProcessInfo.processInfo.processIdentifier,
+           let source = NSRunningApplication(processIdentifier: pid) {
+            return source
         }
+        // Apple's global callbacks observe events dispatched outside this app. In a
+        // Finder drag, the copied CGEvent can nevertheless report our listener PID.
         return NSWorkspace.shared.frontmostApplication
     }
 
@@ -156,7 +219,7 @@ final class InPlaceGestureMonitor {
     }
 
     private func sample() {
-        let buttons = NSEvent.pressedMouseButtons
+        let buttons = Self.buttons
         let point = NSEvent.mouseLocation
         let now = ProcessInfo.processInfo.systemUptime
         let activeApp = NSWorkspace.shared.frontmostApplication
@@ -174,25 +237,50 @@ final class InPlaceGestureMonitor {
         guard var gesture = drag else { cancel(); return }
         let board = dragBoard
         let change = board.changeCount
-        guard gesture.remainsActive(buttons: buttons, activePID: activeApp?.processIdentifier, change: change, now: now) else {
+        let motionIsRecent = now - lastMotionTime < 0.12
+        let effectiveButtons = buttons == 0 && motionIsRecent ? 1 : buttons
+        guard gesture.remainsActive(buttons: effectiveButtons, activePID: activeApp?.processIdentifier, change: change, now: now) else {
+            trace("ended buttons=\(buttons) front=\(Self.role(activeApp)) change=\(change)")
             cancel()
             return
         }
         // Releasing the modifier after opening leaves both hands free to aim.
         if gesture.presentedChange != nil { return }
-        let modifiers = NSEvent.modifierFlags.intersection([.command, .control, .option, .shift])
-        let inspect = gesture.shouldInspect(at: point, change: change, modifierDown: modifiers == dragModifier)
+        let relevant: NSEvent.ModifierFlags = [.command, .control, .option, .shift]
+        let quartz = NSEvent.ModifierFlags(rawValue: UInt(CGEventSource.flagsState(.combinedSessionState).rawValue))
+        let held = NSEvent.modifierFlags.intersection(relevant) == dragModifier || quartz.intersection(relevant) == dragModifier
+        let eventHeld = motionIsRecent && lastMotionFlags.intersection(relevant) == dragModifier
+        let inspect = gesture.shouldInspect(at: point, change: change, modifierDown: held || eventHeld)
+        if diagnostics {
+            trace("sample buttons=\(buttons) event=\(motionIsRecent) modifier=\(held) eventModifier=\(eventHeld) change=\(change) inspect=\(inspect) fileType=\(board.availableType(from: [.fileURL]) != nil)")
+        }
         guard inspect, board.availableType(from: [.fileURL]) != nil else { return }
         let urls = Self.localFileURLs(in: board)
-        guard board.changeCount == change, NSEvent.pressedMouseButtons == 1 else { return }
+        guard board.changeCount == change, effectiveButtons == 1 else { return }
         guard !urls.isEmpty else {
+            trace("rejected payload")
             gesture.reject(change: change)
             drag = gesture
             return
         }
         gesture.presented(change: change, now: now)
         drag = gesture
+        trace("presented files=true")
         onDrag(urls, point)
+    }
+
+    private static func role(_ app: NSRunningApplication?) -> String {
+        guard let app else { return "unknown" }
+        if app.processIdentifier == ProcessInfo.processInfo.processIdentifier { return "self" }
+        return app.bundleIdentifier == "com.apple.finder" ? "Finder" : "external"
+    }
+
+    private func trace(_ message: @autoclosure () -> String) {
+        guard diagnostics else { return }
+        let value = message()
+        guard value != previousDiagnostic else { return }
+        previousDiagnostic = value
+        FileHandle.standardError.write(Data("[MorphGesture] \(value)\n".utf8))
     }
 
     /// Only the drag pasteboard is used at runtime. Reject an entire mixed payload.
@@ -214,5 +302,6 @@ final class InPlaceGestureMonitor {
         if let leftMonitor { NSEvent.removeMonitor(leftMonitor) }
         if let rightMonitor { NSEvent.removeMonitor(rightMonitor) }
         timer?.invalidate()
+        pressTimer?.invalidate()
     }
 }

@@ -3,7 +3,7 @@
 
 R01–R08 **IN_PROGRESS** on `codex/v0.3-product-overhaul`. The original private branch and local tag `morph-v0.2.0-baseline` retain `042c62ec8eafbc69cff8d3be5ba89a88604d4e9e`. The 0.2 ledger below is historical.
 
-**P0 in-place file ring — under live acceptance.** A clean baseline reran all 41 tests with zero failures. GitHub confirmed the separate branch at `10686b9e01493741244427f3fe42ce305889d2bb`. A first run with the built 0.3 app accepted Shift–Command–M in Finder, offered JPEG / PNG / PDF in a separate panel and wrote an independently decoded 64 × 32 JPEG. This run exposed a focus handoff to refine. Drag, keyboard focus and physical coverage are tracked independently in [overlay QA](IN_PLACE_OVERLAY_QA.md). [Scope and validation](V03_DEVELOPMENT.md)
+**P0 Finder window paths — verified on macOS 26.6.1.** The separate, background-resident ring accepted a real Finder Shift-drag to PNG and a Finder ⇧⌘M selection to JPEG. Both outputs decoded and the original HEIC was byte-identical. The corrected shortcut kept Finder frontmost in an independent foreground/window trace. Baseline and first implementation were pushed and read back at `10686b9e01493741244427f3fe42ce305889d2bb` and `5bd62fdff914abf8da2fd3bf704fd69052f32d2f`. A clean 0.2 baseline passed all 41 tests. [Actual Finder movies and coverage](IN_PLACE_OVERLAY_QA.md) · [Visual review](LIQUID_GLASS_VISUAL_AUDIT.md) · [Remaining v0.3 scope](V03_DEVELOPMENT.md)
 
 ## Morph 0.2
 

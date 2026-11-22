@@ -1,19 +1,27 @@
-Morph 0.2.0 for Mac
+Morph 0.3.0 for Mac
 Local development build · macOS 14 or later
 
 Install
 
 Open the disk image and drag Morph to Applications. Quit any older running copy before replacing it. Eject the disk image, then open Morph from Applications.
 
-First conversion
+Convert from Finder
 
-Click “Try a sample” and choose JPEG. Click “Show in Finder” to find the converted copy of Alpine Study.png. The sample lives in a temporary folder.
+Launch Morph once and look for its menu bar icon. In Finder, start dragging a HEIC photo and hold Shift. When the ring appears, move the pointer onto PNG and release the mouse. Morph saves a new PNG beside the original, or in the destination you chose in Options. Releasing over the center selects no format.
 
-To convert your files, select one or more in Finder and choose “Convert with Morph” from the context menu or its Services submenu. Click an output format or press its displayed number. “More” opens format descriptions and “Preview” opens Quick Look.
+To convert a batch, select several compatible files and drag them together. You can change the modifier to Option or turn the gesture off in Activity → Options → Finder file ring. You can also enable “Open Morph at login” there.
 
-Finder shortcut
+Use the keyboard
 
-Open System Settings → Keyboard → Keyboard Shortcuts → Services. Find “Convert with Morph” under Files and Folders and assign an unused shortcut. Opening the installed app once registers its service.
+Select a local file in Finder, leave the pointer near the selection and press Shift–Command–M (⇧⌘M). Finder → Services → Show Morph Ring invokes the same command. Click an output or use its displayed number. Arrow keys and Return also choose a format. Esc closes the ring.
+
+If the shortcut is unavailable, open System Settings → Keyboard → Keyboard Shortcuts → Services. Enable “Show Morph Ring” under Files and Folders and choose an unused shortcut.
+
+While Morph is running, Control–Command–M (⌃⌘M) offers another shortcut in Finder. macOS may ask to allow Morph to read Finder’s selection via Automation. Shift-drag and the Finder Service work independently of this optional permission.
+
+Open the workbench
+
+Click Morph's menu bar icon for the workbench, or select files in Finder and choose “Convert with Morph” in Services. The workbench has Quick Look, slide export settings, Activity and Options. To use a built-in example, click “Try a sample”, choose JPEG, then click “Show in Finder”. The sample lives in a temporary folder.
 
 Storage and recovery
 
@@ -27,4 +35,4 @@ This disk image contains a locally signed development app. Developer ID signing 
 
 Uninstall
 
-Choose Morph → Quit Morph, then move the installed Morph.app to the Trash. To remove saved settings, presets, queue and history as well, use Finder’s Go → Go to Folder… to open ~/Library/Application Support/Morph/ and move that Morph folder to the Trash. Your source files and exported copies live in their respective folders.
+If you enabled “Open Morph at login”, turn it off in Options. Choose Morph → Quit Morph, then move the installed Morph.app to the Trash. To remove presets, queue and history, use Finder’s Go → Go to Folder… to open ~/Library/Application Support/Morph/ and move that Morph folder to the Trash. To also clear the app’s gesture preferences, run “defaults delete app.morph.local” in Terminal while Morph is closed. Your source files and exported copies live in their respective folders.

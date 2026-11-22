@@ -72,3 +72,7 @@ xcrun swift scripts/finder-check.swift verify "$case_dir"
 ## 从里程碑提交复现
 
 将 `git archive 0a1ed2f` 展开到全新的本地临时目录，运行 `./scripts/build.sh`、带 MORPH_PANEL_CAPTURE_DIR 的 `xcrun swift test` 和 `codesign --verify --strict build/Morph.app`，整套命令退出 0。新目录内 19 项测试再次全部通过。日志位于原工作区的 `build/evidence/t04-clean-build.log` 与 `build/evidence/t04-clean-tests.log`。
+
+## Morph 0.3 in-place overlay
+
+The separate nonactivating panel, native Finder drop and selection shortcuts have their own evidence. The original 0.2 reference build passed 41 tests. The 0.3 keyboard route produced a real JPEG while Finder stayed frontmost. A second native route dropped the file on the PNG petal and independently decoded a PNG. [In-place acceptance and movies](IN_PLACE_OVERLAY_QA.md) · [Window and visual tests](V03_VISUAL_QA.md) · [Reference review](LIQUID_GLASS_VISUAL_AUDIT.md)
