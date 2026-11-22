@@ -76,3 +76,5 @@ xcrun swift scripts/finder-check.swift verify "$case_dir"
 ## Morph 0.3 in-place overlay
 
 The separate nonactivating panel, native Finder drop and selection shortcuts have their own evidence. The original 0.2 reference build passed 41 tests. The 0.3 keyboard route produced a real JPEG while Finder stayed frontmost. A second native route dropped the file on the PNG petal and independently decoded a PNG. [In-place acceptance and movies](IN_PLACE_OVERLAY_QA.md) · [Window and visual tests](V03_VISUAL_QA.md) · [Reference review](LIQUID_GLASS_VISUAL_AUDIT.md)
+
+The full opt-in 0.3 regression at this milestone ran 55 tests with zero failures, including the three batch/performance tests and both sets of native visual checks. The local log is `build/evidence/v03/full-regression.log`. This is separate from the multi-process Finder and external-app UI tests.

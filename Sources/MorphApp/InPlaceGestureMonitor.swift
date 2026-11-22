@@ -204,13 +204,17 @@ final class InPlaceGestureMonitor {
 
     private static func sourceApplication(_ event: NSEvent) -> NSRunningApplication? {
         let target = event.cgEvent?.getIntegerValueField(.eventTargetUnixProcessID) ?? 0
-        if target > 0, let pid = pid_t(exactly: target), pid != ProcessInfo.processInfo.processIdentifier,
-           let source = NSRunningApplication(processIdentifier: pid) {
-            return source
-        }
+        let front = NSWorkspace.shared.frontmostApplication
+        let pid = sourcePID(target: target, listener: ProcessInfo.processInfo.processIdentifier, front: front?.processIdentifier)
+        guard let pid, pid != front?.processIdentifier else { return front }
+        return NSRunningApplication(processIdentifier: pid) ?? front
+    }
+
+    nonisolated static func sourcePID(target: Int64, listener: pid_t, front: pid_t?) -> pid_t? {
         // Apple's global callbacks observe events dispatched outside this app. In a
         // Finder drag, the copied CGEvent can nevertheless report our listener PID.
-        return NSWorkspace.shared.frontmostApplication
+        guard target > 0, let pid = pid_t(exactly: target), pid != listener else { return front }
+        return pid
     }
 
     /// Only a real AppKit destination update may extend the observation.

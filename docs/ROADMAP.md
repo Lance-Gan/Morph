@@ -1,5 +1,12 @@
 # Morph roadmap
 
+## Current 0.3 delivery
+
+The current priority is a resident, in-place file action ring. Finder Shift-drag and Finder selection shortcuts use the same validated local conversion queue as the workbench. Separate acceptance covers desktop icons, third-party file URL drags, fullscreen Spaces, secondary-button behavior and output verification. Only a real file URL and a supported conversion can enqueue work. [P0 evidence](IN_PLACE_OVERLAY_QA.md)
+
+After this milestone, the broader 0.3 backlog includes output previews, mixed-page OCR, faithful and presentation-oriented slide planning, and advanced media export. The P0 installer retains the previously shipped conversion routes. New media encoders and slide planning work have independent acceptance criteria.
+
+
 ## Current development line
 
 Morph 0.2.0 builds on the native Finder service and conversion engine established in 0.1. It adds a persistent batch workflow, editable document export, an English petal chooser and a local development disk image. The status ledger records each stage’s acceptance and remaining verification work. [Current stage status](STATUS.md) · [Version history](../CHANGELOG.md)

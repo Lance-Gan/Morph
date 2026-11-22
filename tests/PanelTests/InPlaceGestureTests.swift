@@ -4,6 +4,10 @@ import XCTest
 
 final class InPlaceGestureTests: XCTestCase {
     func testFreshDragAndIntentAreBothRequired() {
+        // A real Finder Shift-drag reported the listener's own PID on mouse-down.
+        XCTAssertEqual(InPlaceGestureMonitor.sourcePID(target: 21, listener: 21, front: 42), 42)
+        XCTAssertEqual(InPlaceGestureMonitor.sourcePID(target: 0, listener: 21, front: 42), 42)
+        XCTAssertEqual(InPlaceGestureMonitor.sourcePID(target: 77, listener: 21, front: 42), 77)
         let start = CGPoint(x: -200, y: 640)
         let moved = CGPoint(x: -190, y: 640)
         var gesture = FileDragObservation(start: start, change: 7, sourcePID: 42)

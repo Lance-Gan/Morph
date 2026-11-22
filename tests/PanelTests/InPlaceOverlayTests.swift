@@ -1,6 +1,7 @@
 import AppKit
 import ConversionCore
 import ImageIO
+import PDFKit
 import XCTest
 @testable import MorphApp
 
@@ -51,6 +52,30 @@ final class InPlaceOverlayTests: XCTestCase {
         XCTAssertNotNil(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
         XCTAssertEqual(try Data(contentsOf: input), bytes)
         XCTAssertTrue(overlay.state.message?.contains(output.lastPathComponent) == true)
+    }
+
+    func testMixedSelectionExportsOnlySharedFormatThroughTheRing() async throws {
+        guard let screen = NSScreen.main else { throw XCTSkip("Requires a WindowServer session.") }
+        _ = NSApplication.shared
+        let png = try PanelSample.create()
+        defer { try? FileManager.default.removeItem(at: png.deletingLastPathComponent()) }
+        let jpeg = try ConversionEngine().convert(png, to: .jpeg)
+        let originals = try [png, jpeg].map { try Data(contentsOf: $0) }
+        let model = PanelModel()
+        let overlay = InPlaceOverlay(model: model)
+        defer { overlay.dismiss() }
+        let point = CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)
+        overlay.show([png, jpeg], at: point, trigger: .shortcut)
+        try await until { !overlay.state.formats.isEmpty }
+        XCTAssertEqual(overlay.state.formats, [.pdf])
+        overlay.state.select(.jpeg)
+        XCTAssertTrue(model.jobs.isEmpty)
+        overlay.state.select(.pdf)
+        try await until { model.jobs.first?.status == .completed }
+        let outputs = try XCTUnwrap(model.jobs.first?.outputs)
+        XCTAssertEqual(Set(outputs).count, 2)
+        for url in outputs { XCTAssertEqual(PDFDocument(url: url)?.pageCount, 1) }
+        XCTAssertEqual(try [png, jpeg].map { try Data(contentsOf: $0) }, originals)
     }
 
     func testStaleDetectionAndDragReleaseLeaveNoJobOrVisibleRing() async throws {

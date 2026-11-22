@@ -1,5 +1,12 @@
 # 里程碑产品复盘
 
+## 0.3 in-place review
+
+Finder testing changed two implementation choices. The first keyboard export produced a valid JPEG but the Services handoff left Morph frontmost. The revised handoff restored Finder before presenting the nonactivating ring. The first authentic Shift-drag reordered the icon because the event's target PID identified the observer rather than Finder. Matching the foreground gesture and fresh drag pasteboard, then validating the destination's actual drop, produced a real PNG. An in-app render test alone would not have exposed either failure. [Finder evidence](IN_PLACE_OVERLAY_QA.md)
+
+A separate source app exported a real file from a fullscreen Space. Text and promised-file drags were rejected. This supports advertising file-URL-based interaction, with examples tied to the application's actual drag payload. The existing workbench remains a deliberate entry for output settings and history. [External source tests](OTHER_APP_DRAG_QA.md) · [Visual decisions](LIQUID_GLASS_VISUAL_AUDIT.md)
+
+
 ## T02 · 文件入口
 
 Finder 服务支持直接右键、多选和保持原有默认打开应用；“打开方式”提供独立的第二入口。实测中服务出现在右键底部，入口位置随系统配置变化；用户可能处理多个文件；文件提供器还会给开发包写入 FinderInfo。已将两条入口汇入同一个处理函数，并把原生构建转到临时目录。另一条路线是增加 Finder Sync 扩展，安装和生命周期成本更高。本轮保留双入口，后续可依据真实使用频率调整首次指引。
