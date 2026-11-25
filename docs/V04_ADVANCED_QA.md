@@ -8,4 +8,27 @@ For slides, **Preview deck** uses the same local PowerPoint writer, verification
 
 * `xcrun swift test -Xswiftc -warnings-as-errors --filter DeckDraftTests` passed one test, zero failures in 0.085 seconds on an Apple Silicon Mac running macOS 26.6.1. It created a synthetic text PDF, revised its slide title, generated the real temporary PowerPoint, opened the ZIP slide part independently with the system unzip, found the revised title in editable DrawingML text and verified that the files were removed after the draft was released. The source PDF remained byte-identical. Local log: `build/evidence/v04/advanced/draft.log`.
 * The same Mac compiled the stock production views with warnings as errors. The standalone XCTest driver and ScreenCaptureKit recorder passed Xcode build-for-testing. Raw build logs are in `build/evidence/v04/advanced/`.
-* For a GUI run, launch a tested Release with `--morph-ephemeral-workflow`, point `MORPH_EXPECTED_APP` at that bundle and supply the generated image and Word document through `MORPH_QA_IMAGE` and `MORPH_QA_DOC`. Run `scripts/test-advanced-ui.sh build` followed by `scripts/test-advanced-ui.sh run`. The script copies the two fixtures into a new temporary directory and prints that path. The recorder restricts capture to the tested bundle's PID and its workbench and sheet windows. A system permission prompt ends the test. The fixture does not need private user documents.
+* For a GUI run, launch a tested Release with `--morph-ephemeral-workflow`, point `MORPH_EXPECTED_APP` at that bundle. The two generated inputs are included under `tests/fixtures/advanced`. Run `scripts/test-advanced-ui.sh build` followed by `scripts/test-advanced-ui.sh run`. The script copies the two fixtures into a new temporary directory and prints that path. The recorder restricts capture to the tested bundle's PID and its workbench and sheet windows. A system permission prompt ends the test. The fixture does not need private user documents.
+
+## Installed Release captures
+
+The ejected, isolated installation of the disk image with SHA-256 `abb39cb1a35a6b581cefd83e3dcc54cb24f2a1e4a09de2d63b8aa7b0c9718a10` opened the generated 1440 × 860 “Coastal contours.png” through its normal Open Documents path. In File actions, a longest edge of 0 produced the inline English error. Replacing it with 640 produced a real 640 × 382 JPEG preview. The screen showed 519 KB original and 24 KB encoded at 90% quality, with opaque sRGB output. [Encoded JPEG and source](evidence/v04/advanced/encoded-image.png) · [Invalid dimensions](evidence/v04/advanced/invalid-image-size.png)
+
+The workbench sheet was captured with ScreenCaptureKit filtered to the isolated app's PID. XCTest used the released AppKit controls. The first harness expected write access in the UI runner and its first preset selector resolved to a system Touch Bar element. The updated driver prints handoff markers, uses a separate recorder and resolves the named preset control inside Morph. Set `MORPH_ADVANCED_SCENARIO=media`, `slides` or `settings` to run one path independently.
+
+The published F movie contains the real Release controls from the original dimensions through validation, correction to 640 px and the decoded before/after result. Its final frame precedes the export button action. It demonstrates the actual preview operation. H.264, 580 × 480, 10.61 seconds, no audio. The still at its start shows the initial controls. [F · Encode and preview a JPEG](evidence/v04/advanced/encoded-preview.mp4) · [File actions](evidence/v04/advanced/file-actions.png)
+
+The standalone slides UI attempt ended before the editor became visible. A read-only WindowServer query subsequently reported `CGSSessionScreenIsLocked = true`, `kCGSSessionOnConsoleKey = true`. GUI input stopped. XCTest independently validated the written editable title through DeckDraftTests, but an end-to-end G movie from this installed Release and a screenshot of ring customization were still outstanding at that point. The driver now checks an unlocked console at startup and before each input, and independently opens the normal DOCX File actions sheet. A short click in the middle of the image preset disclosure label left the control collapsed during the recorded trial. Direct triangle and keyboard operation require an unlocked rerun.
+
+At 00:00 local time on November 26 the compiled QA recorder's read-only `--can-drive` preflight returned 77. It started no UI test. The shell runner also requires the verified ephemeral argument on the target process, stops the recording and test children it launched on exit, and treats a missing requested film or stop marker as incomplete.
+
+After the final build-for-testing succeeded, invoking the complete `scripts/test-advanced-ui.sh run` with the slides scenario on the locked console also exited 77 before XCTest started. The operator log is `build/evidence/v04/advanced/locked-guard.log`. After a normal unlock, resume with the installed, ephemeral Release and the bundled synthetic fixtures:
+
+```sh
+export MORPH_EXPECTED_APP="$(cat build/evidence/v04/reviewed-installed-path.txt)"
+MORPH_ADVANCED_SCENARIO=slides scripts/test-advanced-ui.sh run
+MORPH_ADVANCED_SCENARIO=media scripts/test-advanced-ui.sh run
+MORPH_ADVANCED_SCENARIO=settings scripts/test-advanced-ui.sh run
+```
+
+The slides trial must show the DOCX editor, edit the first title, generate a real PowerPoint preview, export and independently decode the revised DrawingML title. The media trial must also expand the named preset arrow, pin Client JPEG and decode a delivered 640 px JPEG. The settings trial must capture the customization interface. These are open acceptance checks.
