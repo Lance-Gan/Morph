@@ -1,6 +1,10 @@
 # Morph roadmap
 
-## Current 0.3 delivery
+## Current release
+
+The [0.4 milestone roadmap](V04_DEVELOPMENT.md) covers native in-place visual and motion prototypes, file gestures, editable workflows, encoded previews, document fidelity and release acceptance.
+
+## 0.3 delivery
 
 The current priority is a resident, in-place file action ring. Finder Shift-drag and Finder selection shortcuts use the same validated local conversion queue as the workbench. Separate acceptance covers desktop icons, third-party file URL drags, fullscreen Spaces, secondary-button behavior and output verification. Only a real file URL and a supported conversion can enqueue work. [P0 evidence](IN_PLACE_OVERLAY_QA.md)
 

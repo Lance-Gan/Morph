@@ -1,4 +1,10 @@
 # Morph 阶段状态
+## Morph 0.4 development
+
+Active branch `codex/v0.4-premium-interaction` starts at the clean 0.3 checkpoint `20775ef137a32ea2547ee141b1ec6833abf74c14`. On 2026-11-25 the authenticated owner Lance-Gan and PRIVATE visibility were confirmed, the three outstanding 0.3 commits fast-forwarded from `0c0983b`, and the complete 0.3 SHA was read back from GitHub. The 0.3 screenshots and both Finder films remain in Git at this checkpoint. The original specifications, product principles, milestones and requirements are linked from [the 0.4 roadmap](V04_DEVELOPMENT.md).
+
+V04-00 baseline test and signature findings are in [Testing](TESTING.md) and [Install QA](INSTALL_QA.md). V04-01/02/03/05/06 are under development. A return to the main window for routine conversion is a regression. The five user diagrams communicate concepts. Final visual acceptance requires native prototypes and operation in Finder.
+
 ## Morph 0.3
 
 R01–R08 **IN_PROGRESS** on `codex/v0.3-product-overhaul`. The original private branch and local tag `morph-v0.2.0-baseline` retain `042c62ec8eafbc69cff8d3be5ba89a88604d4e9e`. The 0.2 ledger below is historical.

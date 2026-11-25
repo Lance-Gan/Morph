@@ -80,3 +80,9 @@ The separate nonactivating panel, native Finder drop and selection shortcuts hav
 The full opt-in 0.3 regression at this milestone ran 55 tests with zero failures, including the three batch/performance tests and both sets of native visual checks. The local log is `build/evidence/v03/full-regression.log`. This is separate from the multi-process Finder and external-app UI tests.
 
 The archived product commit `869de45` was rebuilt from `git archive` in an independent source directory. Xcode built the universal Release. All 56 strict Swift tests passed in 114.919 s with the capture and performance suites enabled, including a mixed PNG/JPEG selection that advertised only PDF, produced two readable PDFs and preserved both originals. Logs are `build/evidence/v03/clean-build.log` and `build/evidence/v03/clean-tests.log`. The six overlay setup-through-target measurements in this build were 25.5–38.8 ms. The workbench median was 10.3 ms measured from a URL arriving at an already-hosted workbench to accepting its action shortcut. These timers start from different UI states.
+
+## 0.4 baseline · 2026-11-25
+
+Expanded `git archive 20775ef` to an isolated temporary directory. Ran `caffeinate -du xcrun swift test -Xswiftc -warnings-as-errors` with the benchmark, content and workbench capture flags. Of 56 tests, 55 passed and the in-place material capture skipped because its separate directory flag was unset. Zero failures in 106.537 seconds. The local proof directory is named in `build/evidence/v04/baseline-path.txt` and contains `regression.log` and the native captures. The old Finder videos are preserved with the recovery commit.
+
+The separate in-place capture then ran on the same archive with `MORPH_INPLACE_CAPTURE_DIR="$PWD/ring" caffeinate -du xcrun swift test -Xswiftc -warnings-as-errors --filter InPlaceLensTests.testCaptureInPlaceMaterialAndClearWindow`. Exit 0, one test passed in 7.804 seconds. Together the two runs exercised all 56 baseline cases.

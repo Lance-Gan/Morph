@@ -11,13 +11,13 @@ key=$(pwd -P | shasum | cut -c1-12)
 derived="${TMPDIR:-/tmp}/morph-$(id -u)-$key/DerivedData"
 xcodebuild -project Morph.xcodeproj -scheme Morph -configuration "$configuration" -destination 'platform=macOS' -derivedDataPath "$derived" ONLY_ACTIVE_ARCH=NO build "$@"
 app="$derived/Build/Products/$configuration/Morph.app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 mkdir -p build
 ditto --norsrc "$app" build/Morph.app
 if xattr -p com.apple.FinderInfo build/Morph.app >/dev/null 2>&1; then
     xattr -d com.apple.FinderInfo build/Morph.app
 fi
-codesign --verify build/Morph.app
+codesign --verify --deep --strict build/Morph.app
 case "$configuration" in
     Debug) archive=build/Morph-debug.zip ;;
     Release) archive=build/Morph-dev.zip ;;

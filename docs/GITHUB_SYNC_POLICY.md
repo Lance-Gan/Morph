@@ -9,6 +9,7 @@
 4. 首次 push 和每次更换 remote 前核对 GitHub 仓库 `PRIVATE` 状态、remote URL、目标分支；若有任何疑问不推送。
 
 ## 分支与同步
+- v0.4 的最新明确授权允许补推旧 v0.3 分支，并在同一 PRIVATE 仓库独立的 `codex/v0.4-premium-interaction` 分支快进推送。先核对 owner、visibility、分支历史，保留全部旧分支。
 - v0.3 的最新明确授权为在同一私有仓库的独立开发分支 `codex/v0.3-product-overhaul` 工作，v0.2 旧分支保留；仅当前版本目标分支可推送；若远程已存在同名分支，先 fetch、检查历史，不能覆盖别人更新。
 - 每个实质里程碑分阶段 commit 和常规 push。长阶段可增加小 checkpoint；WIP 必须标注，不将其标为 VERIFIED。
 - 完成 push 后验证远程 commit SHA、记录到 `docs/STATUS.md`；失败时保留本地提交，有限重试并记录失败，不建立无限后台重试。
