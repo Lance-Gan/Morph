@@ -1,6 +1,6 @@
 # Morph 0.4 development
 
-The recoverable 0.3 branch points to `20775ef`. Keep ordinary actions in Finder throughout this release. Work proceeds across these dependencies.
+The recoverable 0.3 branch points to `20775ef`. Keep ordinary actions in Finder throughout this release. Work proceeds across these dependencies. [Status](STATUS.md) · [Requirement evidence](REQUIREMENTS_TRACEABILITY.md) · [Independent review](V04_INDEPENDENT_REVIEW.md) · [Native visual comparison](V04_VISUAL_RESEARCH.md) · [Interaction tests](V04_VISUAL_QA.md).
 
 | Task | Depends on | Deliverable |
 |---|---|---|

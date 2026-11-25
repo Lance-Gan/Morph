@@ -327,8 +327,8 @@ struct AdvancedConversion: View {
         }
         if let encoded {
             HStack(alignment: .top, spacing: 10) {
-                sample("Original", encoded.before, encoded.originalWidth, encoded.originalHeight)
-                sample("Encoded", encoded.after, encoded.width, encoded.height)
+                sample(sourcePreviewIsPDF ? "Source render · 144 dpi" : "Original", encoded.before, encoded.originalWidth, encoded.originalHeight)
+                sample(previewRequest?.recipe.encoding == .pdf ? "PDF render · 144 dpi" : "Encoded", encoded.after, encoded.width, encoded.height)
             }
             let outputBytes = ByteCountFormatter.string(fromByteCount: Int64(encoded.byteCount), countStyle: .file)
             VStack(alignment: .leading, spacing: 3) {
@@ -336,12 +336,29 @@ struct AdvancedConversion: View {
                     let inputBytes = ByteCountFormatter.string(fromByteCount: previewBytes, countStyle: .file)
                     Text("\(inputBytes) original · \(outputBytes) encoded")
                 } else { Text("\(outputBytes) encoded") }
-                Text(encoded.outputColor.replacingOccurrences(of: "kCGColorSpace", with: "") +
-                     (encoded.hasAlpha ? " · Alpha channel" : " · Opaque"))
+                if previewRequest?.recipe.encoding != .pdf {
+                    Text(encoded.outputColor.replacingOccurrences(of: "kCGColorSpace", with: "") +
+                         (encoded.hasAlpha ? " · Alpha channel" : " · Opaque"))
+                }
             }.font(.caption).foregroundStyle(.secondary).id("encodedPreview")
         } else if previewRequest != nil {
             HStack { ProgressView().controlSize(.small); Text("Encoding preview…"); Button("Cancel") { previewRequest = nil } }
         }
+    }
+
+    private var sourcePreviewIsPDF: Bool {
+        guard let request = previewRequest else { return false }
+        if request.recipe.mode == .merge {
+            var page = request.index
+            for url in request.inputs {
+                guard let source = info[url] else { return false }
+                if page < source.pageCount { return source.isPDF }
+                page -= source.pageCount
+            }
+            return false
+        }
+        let index = request.recipe.inputIndex(forOutput: request.index)
+        return request.inputs.indices.contains(index) && info[request.inputs[index]]?.isPDF == true
     }
 
     private func sample(_ title: String, _ image: CGImage, _ width: Int, _ height: Int) -> some View {

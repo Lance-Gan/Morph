@@ -11,6 +11,10 @@ V04-00 baseline test and signature findings are in [Testing](TESTING.md) and [In
 
 The build-4 integration passed all 72 strict tests with all capture flags. Three configuration variants were exercised by native Finder drags. The release candidate remains under real-window and installation review. Recent checksum receipts may differ while the inspector is being revised. Use the matching artifact hash recorded in the final install check.
 
+The private development branch was independently read back at `fce5bb583c6fa225d82240f2eca38e78a195cfe4` after a normal IPv4 fast-forward. This includes the full native integration at `d712168`. The 0.4 signed-product migration and recovery checks are documented in [Install QA](INSTALL_QA.md), [performance](V04_PERFORMANCE.md) and [the decision record](MICROINTERACTION_DECISIONS.md).
+
+**Reviewed image.** The self-contained disk image, extracted ZIP, installed app and workspace launch entry matched under file comparison. The reviewed SHA-256 is `abb39cb1a35a6b581cefd83e3dcc54cb24f2a1e4a09de2d63b8aa7b0c9718a10`. [Signed bundle and installation](INSTALL_QA.md) · [Outstanding Desktop and hardware checks](BLOCKERS.md)
+
 ## Morph 0.3
 
 R01–R08 **IN_PROGRESS** on `codex/v0.3-product-overhaul`. The original private branch and local tag `morph-v0.2.0-baseline` retain `042c62ec8eafbc69cff8d3be5ba89a88604d4e9e`. The 0.2 ledger below is historical.

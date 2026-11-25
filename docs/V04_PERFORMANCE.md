@@ -27,6 +27,14 @@ The media core reopens finished encodings, checks page counts or pixel dimension
 
 Run `scripts/test-media-recovery.sh` on a Mac with Xcode. It builds the current sources and opens a dedicated temporary session. The first child exported page 3 of a generated three-page PDF, then called `_exit(73)` after the verified rename and before the ordinary journal cursor update. The second child reopened the production journal, matched the receipt to the published inode, recovered one file and finished pages 1 and 2. Exactly three files existed with original page numbers 003, 001 and 002. Each decoded to 160 × 100. The original PDF digest and first PNG contents matched. The receipt was cleared. The operator observed child statuses 73 and 0. [Recovery fixture](../scripts/check-media-recovery.swift) · [Recovery runner](../scripts/test-media-recovery.sh)
 
+## Recorded motion cadence
+
+Read video-frame presentation timestamps with `ffprobe -select_streams v:0 -show_frames -show_entries frame=best_effort_timestamp_time`. In the 0.4 native receipt film, the 2.67–3.40 s interval covers the check and expanding message. The 28 adjacent recorded-frame intervals ranged from 15.0 to 40.0 ms, with a 16.7 ms median. An opening 0.75 s sample of the 0.3 native material film had 41 intervals between 16.7 and 25.0 ms, also with a 16.7 ms median. The clips exercise different actions, and a variable-rate screen recording can omit unchanged frames. Screen-presentation timestamps, display refresh deadlines and app frame callbacks are separate measurements. These samples support inspection of the recorded motion sequence on this Mac. [0.4 native material recording](evidence/v04/ring/material-and-receipt.mp4) · [0.3 recording](evidence/v03/in-place/in-place-material.mp4)
+
+## Installed app at rest
+
+Both GUI operators reserved a quiet handoff with the development app installed from the disk image (tested executable SHA-256 prefix `0c271adb28fecfc8`). The sampler checked the executable path against the exact temporary Applications/Morph.app copy. Over 20 seconds, eleven samples of that PID ranged from 50,048 to 53,536 KiB RSS (48.9–52.3 MiB). It started at 51,968 and ended at 51,920 KiB. Cumulative process CPU advanced from 0.31 to 0.36 seconds, about 0.25% of one core over the interval. The cumulative display has 0.01-second resolution. Raw UTC timestamps and `ps` counters are local at `build/evidence/v04/performance/installed-idle.txt`. This is a single short observation of the installed Release on this Mac.
+
 ## Coverage limits
 
 The 97-second queue exercise covers frequent requests and a short quiet period. Multi-hour desktop residency, system sleep/wake, physical Intel or macOS 14 devices, hardware pressure under other foreground workloads, and frame pacing in every display/Space combination require separate evidence. No system sleep was initiated during these checks. [Earlier desktop baseline](QA_WORKFLOW_V3.md)
