@@ -10,6 +10,7 @@ final class PanelModel: ObservableObject {
     @Published private(set) var phase = PanelPhase.empty
     @Published private(set) var files: [URL] = []
     @Published private(set) var formats: [OutputFormat] = []
+    @Published private(set) var hasAdvanced = false
     @Published private(set) var outputs: [URL] = []
     @Published private(set) var detail = ""
     @Published private(set) var currentIndex = 0
@@ -104,6 +105,7 @@ final class PanelModel: ObservableObject {
         focusedID = nil
         files = inputs
         formats = []
+        hasAdvanced = false
         outputs = []
         stopping = false
         currentIndex = 0
@@ -131,44 +133,48 @@ final class PanelModel: ObservableObject {
     struct Capabilities: Sendable {
         let formats: [OutputFormat]
         let scope: RingScope
-        let hasAdvanced: Bool
+        let media: [URL: MediaInfo]
+        let operations: [AdvancedOperation]
+
+        var hasAdvanced: Bool { !operations.isEmpty }
     }
 
     nonisolated static func inspectSelection(_ inputs: [URL]) throws -> Capabilities {
-        guard !inputs.isEmpty else { return Capabilities(formats: [], scope: .mixed, hasAdvanced: false) }
+        guard !inputs.isEmpty else { return Capabilities(formats: [], scope: .mixed, media: [:], operations: []) }
         var formats = Set(OutputFormat.allCases)
         var scopes = Set<RingScope>()
-        var allMedia = inputs.count <= 160
+        var media = [URL: MediaInfo]()
         for input in inputs {
             try Task.checkCancellation()
             do {
                 let item = try access(input) { try inspectFile(input) }
                 formats.formIntersection(item.formats)
                 scopes.insert(item.scope)
-                allMedia = allMedia && item.hasAdvanced
+                media[input] = item.media
             } catch is CancellationError { throw CancellationError() }
             catch { throw NSError(domain: "Morph.Selection", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: message(for: error, source: input)
             ]) }
         }
+        let operations = AdvancedOperation.available(for: inputs, media: media, allowsSlides: formats.contains(.pptx))
         return Capabilities(formats: OutputFormat.allCases.filter(formats.contains),
                             scope: scopes.count == 1 ? scopes.first ?? .mixed : .mixed,
-                            hasAdvanced: allMedia || formats.contains(.pptx))
+                            media: media, operations: operations)
     }
 
-    private nonisolated static func inspectFile(_ input: URL) throws -> Capabilities {
+    private nonisolated static func inspectFile(_ input: URL) throws -> (formats: [OutputFormat], scope: RingScope, media: MediaInfo?) {
         let media = Result { try MediaEngine().inspect(input) }
         if let item = try? media.get() {
-            if !item.isPDF { return Capabilities(formats: item.quickFormats, scope: .images, hasAdvanced: true) }
+            if !item.isPDF { return (item.quickFormats, .images, item) }
             try Task.checkCancellation()
             let doc = (try? ContentEngine().targets(for: input)) ?? []
             try Task.checkCancellation()
-            return Capabilities(formats: item.quickFormats + doc, scope: .pdfs, hasAdvanced: true)
+            return (item.quickFormats + doc, .pdfs, item)
         }
         try Task.checkCancellation()
         let doc = try ContentEngine().inspect(input)
         if doc.formats.isEmpty, case .failure(let error) = media { throw error }
-        return Capabilities(formats: doc.formats, scope: doc.isPDF ? .pdfs : .documents, hasAdvanced: false)
+        return (doc.formats, doc.isPDF ? .pdfs : .documents, nil)
     }
 
     private func detected(_ choices: [OutputFormat], hasAdvanced: Bool) {
@@ -178,6 +184,7 @@ final class PanelModel: ObservableObject {
             return
         }
         formats = choices
+        self.hasAdvanced = hasAdvanced
         phase = .ready
         detecting = nil
     }
@@ -220,7 +227,7 @@ final class PanelModel: ObservableObject {
     /// The floating ring owns its selection independently of the workbench.
     func enqueueOverlay(_ inputs: [URL], format: OutputFormat, scope: RingScope) -> UUID? {
         guard !shuttingDown, !inputs.isEmpty else { return nil }
-        let pin = pinnedPresets(for: scope).first { $0.format == format }
+        let pin = applicablePins(for: scope, inputCount: inputs.count).first { $0.format == format }
         if let recipe = pin?.media {
             return enqueueMedia(inputs, recipe: recipe, directory: pin?.directory)
         }
@@ -272,8 +279,12 @@ final class PanelModel: ObservableObject {
         persist()
     }
 
-    func ringFormats(_ available: [OutputFormat], scope: RingScope) -> [OutputFormat] {
-        let pins = pinnedPresets(for: scope).filter {
+    private func applicablePins(for scope: RingScope, inputCount: Int) -> [ConversionPreset] {
+        pinnedPresets(for: scope).filter { $0.media == nil || inputCount <= MediaEngine.maximumInputCount }
+    }
+
+    func ringFormats(_ available: [OutputFormat], scope: RingScope, inputCount: Int) -> [OutputFormat] {
+        let pins = applicablePins(for: scope, inputCount: inputCount).filter {
             available.contains($0.format) || (scope == .images && $0.media?.mode == .individual)
         }.map(\.format)
         var result = pins
@@ -281,8 +292,8 @@ final class PanelModel: ObservableObject {
         return result
     }
 
-    func ringTitle(for format: OutputFormat, scope: RingScope) -> String {
-        pinnedPresets(for: scope).first { $0.format == format }?.name ?? format.panelTitle
+    func ringTitle(for format: OutputFormat, scope: RingScope, inputCount: Int) -> String {
+        applicablePins(for: scope, inputCount: inputCount).first { $0.format == format }?.name ?? format.panelTitle
     }
 
     func saveImagePreset(name: String, recipe: MediaRecipe, directory: URL?) {

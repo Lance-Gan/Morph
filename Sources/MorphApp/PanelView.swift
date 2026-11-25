@@ -279,7 +279,7 @@ struct PanelView: View {
                     .accessibilityIdentifier("convert-" + f.rawValue)
             }
             HStack {
-                Button("File actions…") { sheet = .advanced }
+                if model.hasAdvanced { Button("File actions…") { sheet = .advanced } }
                 Button("Preview") { preview = model.files.first }.keyboardShortcut("p", modifiers: [])
                 Button("Conversion options…") { sheet = .options }.accessibilityIdentifier("show-options")
             }.padding(.top, 4)

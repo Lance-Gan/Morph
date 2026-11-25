@@ -68,7 +68,7 @@ public struct MediaRecipe: Codable, Equatable, Sendable {
 
     /// Commas preserve explicit order. A range expands inclusively; overlapping pages are rejected.
     public static func selectedPages(_ range: String, count: Int) throws -> [Int] {
-        guard (1...1000).contains(count) else { throw MediaError.range }
+        guard (1...MediaEngine.maximumPDFPages).contains(count) else { throw MediaError.range }
         if range.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return Array(1...count) }
         var result = [Int]()
         var seen = Set<Int>()
@@ -89,7 +89,7 @@ public struct MediaRecipe: Codable, Equatable, Sendable {
         switch mode {
         case .individual: inputs.count
         case .merge, .extract: inputs.isEmpty ? 0 : 1
-        case .pages: (inputs.count == 1 && (1...1000).contains(pageCount)) ? (pages?.count ?? pageCount) : 0
+        case .pages: (inputs.count == 1 && (1...MediaEngine.maximumPDFPages).contains(pageCount)) ? (pages?.count ?? pageCount) : 0
         }
     }
     public func inputIndex(forOutput index: Int) -> Int { mode == .individual ? index : 0 }
@@ -143,6 +143,10 @@ enum MediaError: LocalizedError {
 }
 
 public struct MediaEngine: Sendable {
+    public static let maximumInputCount = 160
+    public static let maximumOCRPages = 160
+    public static let maximumPDFPages = 1000
+
     public init() {}
     public func inspect(_ input: URL) throws -> MediaInfo {
         let source = try ConversionEngine().source(for: input, pageIndex: 0)
@@ -154,7 +158,7 @@ public struct MediaEngine: Sendable {
     }
 
     private func validate(_ inputs: [URL], _ recipe: MediaRecipe, _ index: Int) throws {
-        guard (1...160).contains(inputs.count), (0..<recipe.outputCount(for: inputs)).contains(index),
+        guard (1...Self.maximumInputCount).contains(inputs.count), (0..<recipe.outputCount(for: inputs)).contains(index),
               recipe.quality.isFinite, (0...1).contains(recipe.quality),
               recipe.longEdge.map({ (1...32000).contains($0) }) ?? true,
               MediaEncoding.available.contains(recipe.encoding) else { throw MediaError.selection }
@@ -168,7 +172,7 @@ public struct MediaEngine: Sendable {
         case .merge:
             guard inputs.count >= 2, recipe.encoding == .pdf, recipe.pages == nil else { throw MediaError.selection }
         case .pages, .extract:
-            guard inputs.count == 1, (1...1000).contains(recipe.pageCount), recipe.paper == .original,
+            guard inputs.count == 1, (1...MediaEngine.maximumPDFPages).contains(recipe.pageCount), recipe.paper == .original,
                   [.png, .jpeg, .pdf].contains(recipe.encoding),
                   recipe.mode != .extract || recipe.encoding == .pdf else { throw MediaError.selection }
             if let pages = recipe.pages {
@@ -298,7 +302,7 @@ public struct MediaEngine: Sendable {
                     case .merge: numbers = Array(1...doc.pageCount)
                     case .individual: throw MediaError.selection
                     }
-                    guard expected.count + numbers.count <= 1000 else { throw MediaError.limit }
+                    guard expected.count + numbers.count <= Self.maximumPDFPages else { throw MediaError.limit }
                     for number in numbers {
                         try Task.checkCancellation()
                         let source = try ConversionEngine.page(doc, index: number - 1)
@@ -315,7 +319,7 @@ public struct MediaEngine: Sendable {
                     let page = try imagePage(image, paper: recipe.paper)
                     if expected.count == previewPage { sample = try Sample(first) }
                     expected.append(page.bounds(for: .cropBox))
-                    guard expected.count <= 1000 else { throw MediaError.limit }
+                    guard expected.count <= Self.maximumPDFPages else { throw MediaError.limit }
                     output.insert(page, at: output.pageCount)
                 }
             }
@@ -355,7 +359,7 @@ public struct MediaEngine: Sendable {
 
     /// Performs on-device recognition on the rendered page, including images with sparse native text layers.
     public func recognizedText(_ inputs: [URL]) throws -> String {
-        guard (1...160).contains(inputs.count) else { throw MediaError.limit }
+        guard (1...Self.maximumInputCount).contains(inputs.count) else { throw MediaError.limit }
         var text = [String]()
         var characters = 0
         var pageCount = 0
@@ -365,7 +369,7 @@ public struct MediaEngine: Sendable {
             if case let .page(pdf, _, _) = first { doc = pdf } else { doc = nil }
             let count = doc?.pageCount ?? 1
             pageCount += count
-            guard pageCount <= 160 else { throw MediaError.limit }
+            guard pageCount <= Self.maximumOCRPages else { throw MediaError.limit }
             for page in 0..<count {
                 try Task.checkCancellation()
                 let result = try autoreleasepool {

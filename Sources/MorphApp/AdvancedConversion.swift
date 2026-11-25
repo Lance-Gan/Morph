@@ -6,7 +6,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Run only work explicitly requested in the inspector. A closed view cancels its decoder.
-private func inspectInBackground<T: Sendable>(_ files: [URL], _ work: @escaping @Sendable () throws -> T) async throws -> T {
+private func inspectInBackground<T: Sendable>(_ files: [URL] = [], _ work: @escaping @Sendable () throws -> T) async throws -> T {
     let task = Task.detached(priority: .userInitiated) {
         let scopes = files.filter { $0.startAccessingSecurityScopedResource() }
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
@@ -16,9 +16,34 @@ private func inspectInBackground<T: Sendable>(_ files: [URL], _ work: @escaping 
     return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
 }
 
-enum AdvancedOperation: String, CaseIterable {
+@MainActor
+func copyRecognizedText(_ files: [URL], to pasteboard: NSPasteboard, isCurrent: () -> Bool) async throws -> Bool {
+    let text = try await inspectInBackground(files) { try MediaEngine().recognizedText(files) }
+    try Task.checkCancellation()
+    guard isCurrent() else { throw CancellationError() }
+    pasteboard.clearContents()
+    return pasteboard.setString(text, forType: .string)
+}
+
+enum AdvancedOperation: String, CaseIterable, Sendable {
     case images = "Convert images", merge = "Combine PDF", pages = "Export pages", extract = "Extract PDF"
     case text = "Copy text", slides = "Create slides"
+
+    static func available(for inputs: [URL], media: [URL: MediaInfo], allowsSlides: Bool) -> [Self] {
+        var choices = [Self]()
+        if (1...MediaEngine.maximumInputCount).contains(inputs.count) {
+            let items = inputs.compactMap { media[$0] }
+            if items.count == inputs.count {
+                let pages = items.reduce(0) { $0 + $1.pageCount }
+                if items.allSatisfy({ !$0.isPDF }) { choices.append(.images) }
+                if items.count > 1, pages <= MediaEngine.maximumPDFPages { choices.append(.merge) }
+                if items.count == 1, items[0].isPDF { choices += [.pages, .extract] }
+                if pages <= MediaEngine.maximumOCRPages { choices.append(.text) }
+            }
+        }
+        if allowsSlides { choices.append(.slides) }
+        return choices
+    }
 }
 
 struct AdvancedConversion: View {
@@ -141,16 +166,7 @@ struct AdvancedConversion: View {
                 }
                 if !operations.isEmpty && operation != .text && operation != .slides {
                     Divider()
-                    HStack {
-                        Button(encoded == nil ? "Preview result" : "Refresh preview") { requestPreview() }.disabled(previewRequest != nil && encoded == nil)
-                        Spacer()
-                        Button("Export") {
-                            do {
-                                let recipe = try recipe()
-                                if let id = model.enqueueMedia(inputs, recipe: recipe, directory: directory) { submitted(id) }
-                            } catch { message = error.localizedDescription }
-                        }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    }.padding(14)
+                    mediaFooter
                 }
             }
         }
@@ -190,42 +206,47 @@ struct AdvancedConversion: View {
             guard let id = taskID else { return }
             let selection = inputs
             do {
-                let text = try await inspectInBackground(selection) { try MediaEngine().recognizedText(selection) }
-                guard !Task.isCancelled, id == taskID else { return }
-                let board = NSPasteboard.general
-                board.clearContents()
-                message = board.setString(text, forType: .string) ? "Text copied." : "The clipboard could not be updated."
-            } catch { if !Task.isCancelled { message = error.localizedDescription } }
+                let copied = try await copyRecognizedText(selection, to: .general) { id == taskID }
+                guard id == taskID else { return }
+                message = copied ? "Text copied." : "The clipboard could not be updated."
+            } catch {
+                if !Task.isCancelled, id == taskID { message = error.localizedDescription }
+            }
             if id == taskID { copying = false }
         }
+    }
+
+    private var mediaFooter: some View {
+        let validation = Result { try recipe() }
+        let settings = try? validation.get()
+        return VStack(alignment: .leading, spacing: 8) {
+            if case let .failure(error) = validation {
+                Label(error.localizedDescription, systemImage: "exclamationmark.circle")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                Button(encoded == nil ? "Preview result" : "Refresh preview") {
+                    if let settings { requestPreview(settings) }
+                }.disabled(settings == nil || (previewRequest != nil && encoded == nil))
+                Spacer()
+                Button("Export") {
+                    if let settings, let id = model.enqueueMedia(inputs, recipe: settings, directory: directory) { submitted(id) }
+                }
+                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(settings == nil)
+            }
+        }.padding(14)
     }
 
     private func inspect() async {
         let selection = inputs
         do {
-            let (media, canPresent) = try await inspectInBackground(selection) {
-                var media = [URL: MediaInfo]()
-                var slides = true
-                for url in selection {
-                    try Task.checkCancellation()
-                    if let data = try? MediaEngine().inspect(url) { media[url] = data }
-                    if media[url]?.isPDF == false { slides = false }
-                    else if slides { slides = (try? ContentEngine().targets(for: url).contains(.pptx)) == true }
-                }
-                return (media, slides)
-            }
+            // The shared selection inspector manages each input's security scope.
+            let capabilities = try await inspectInBackground { try PanelModel.inspectSelection(selection) }
             guard !Task.isCancelled else { return }
-            info = media
-            var choices = [AdvancedOperation]()
-            if media.count == selection.count, !media.isEmpty {
-                if media.values.allSatisfy({ !$0.isPDF }) { choices.append(.images) }
-                if selection.count > 1 && selection.count <= 160 { choices.append(.merge) }
-                if selection.count == 1, media.values.first?.isPDF == true { choices += [.pages, .extract] }
-                choices.append(.text)
-            }
-            if canPresent { choices.append(.slides) }
-            operations = choices
-            if let first = choices.first { operation = first } else { message = "No advanced actions are available for this selection." }
+            info = capabilities.media
+            operations = capabilities.operations
+            if let first = operations.first { operation = first } else { message = "No advanced actions are available for this selection." }
         } catch { if !Task.isCancelled { message = error.localizedDescription } }
         reading = false
     }
@@ -318,7 +339,7 @@ struct AdvancedConversion: View {
                             message = "Pinned to the image ring."
                             editingPreset = false
                         } catch { message = error.localizedDescription }
-                    }.disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }.disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? recipe()) == nil)
                 }
             }
         }
@@ -369,14 +390,11 @@ struct AdvancedConversion: View {
         }.accessibilityElement(children: .combine)
     }
 
-    private func requestPreview() {
-        do {
-            let recipe = try recipe()
-            encoded = nil
-            previewBytes = nil
-            message = ""
-            previewRequest = PreviewRequest(inputs: inputs, recipe: recipe, index: previewIndex)
-        } catch { message = error.localizedDescription }
+    private func requestPreview(_ recipe: MediaRecipe) {
+        encoded = nil
+        previewBytes = nil
+        message = ""
+        previewRequest = PreviewRequest(inputs: inputs, recipe: recipe, index: previewIndex)
     }
 
     private func invalidatePreview() {
@@ -422,7 +440,7 @@ struct PresentationEditor: View {
     @State private var titles: [String] = []
     @State private var failure: String?
     @State private var preparing = true
-    @State private var preparedOptions: ContentOptions?
+    @State private var preparedOutline: OutlineRequest?
     @State private var draftID: UUID?
     @State private var draft: DeckDraft?
     @State private var draftError: String?
@@ -434,6 +452,11 @@ struct PresentationEditor: View {
         var recipe = options
         if files.count == 1 && options.mode != .visualCopy { recipe.editedTitles = titles }
         return recipe
+    }
+
+    private var outlineRequest: OutlineRequest? {
+        guard modes.contains(options.mode) else { return nil }
+        return OutlineRequest(files: files, options: options)
     }
 
     private func discardDraft() {
@@ -550,7 +573,7 @@ struct PresentationEditor: View {
                 }.disabled(draftID != nil && draft == nil)
                 Spacer()
                 Button("Export PowerPoint") { submit(exportOptions) }.buttonStyle(.borderedProminent)
-            }.disabled(preparing || preparedOptions != options || titles.isEmpty || failure != nil)
+            }.disabled(preparing || preparedOutline != outlineRequest || titles.isEmpty || failure != nil)
         }
         .quickLookPreview($quickLook)
         .onChange(of: exportOptions) { _, _ in discardDraft() }
@@ -577,7 +600,7 @@ struct PresentationEditor: View {
         .task(id: files) {
             let urls = files
             do {
-                modes = try await inspectInBackground(urls) {
+                let supportedModes = try await inspectInBackground(urls) {
                     var allowed = SlideMode.allCases
                     for url in urls {
                         let supported = try ContentEngine().presentationModes(for: url)
@@ -586,20 +609,20 @@ struct PresentationEditor: View {
                     return allowed
                 }
                 guard !Task.isCancelled else { return }
+                modes = supportedModes
                 if !modes.contains(options.mode) { options.mode = .faithful }
             } catch { if !Task.isCancelled { failure = error.localizedDescription; preparing = false } }
         }
-        .task(id: OutlineRequest(files: files, options: options, ready: !modes.isEmpty)) {
-            guard let file = files.first, modes.contains(options.mode) else { return }
-            let requested = options
+        .task(id: outlineRequest) {
+            guard let request = outlineRequest, let file = request.files.first else { return }
             titles = []
             failure = nil
             preparing = true
             do {
-                let generated = try await inspectInBackground([file]) { try ContentEngine().slideOutline(for: file, options: requested) }
-                guard !Task.isCancelled else { return }
+                let generated = try await inspectInBackground([file]) { try ContentEngine().slideOutline(for: file, options: request.options) }
+                guard !Task.isCancelled, outlineRequest == request else { return }
                 titles = generated
-                preparedOptions = requested
+                preparedOutline = request
             } catch {
                 guard !Task.isCancelled else { return }
                 failure = error.localizedDescription
@@ -615,10 +638,23 @@ struct PresentationEditor: View {
         }
     }
 
-    private struct OutlineRequest: Equatable {
+    struct OutlineRequest: Equatable, Sendable {
         let files: [URL]
         let options: ContentOptions
-        let ready: Bool
+
+        init(files: [URL], options: ContentOptions) {
+            self.files = files
+            // Rendering a new theme keeps the reviewed outline. Only planning
+            // inputs may replace the titles the author has edited.
+            var plan = ContentOptions(mode: options.mode)
+            if options.mode != .visualCopy { plan.density = options.density }
+            if options.mode == .presentation {
+                plan.audience = options.audience
+                plan.purpose = options.purpose
+                plan.targetSlides = options.targetSlides
+            }
+            self.options = plan
+        }
     }
 }
 

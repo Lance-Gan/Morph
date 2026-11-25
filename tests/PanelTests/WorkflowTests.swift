@@ -41,8 +41,8 @@ final class WorkflowTests: XCTestCase {
         let preset = try XCTUnwrap(model.presets.last)
         model.pin(preset, to: .images)
         model.movePin(preset.id, in: .images, by: -1)
-        XCTAssertEqual(model.ringFormats([.jpeg, .pdf], scope: .images), [.pdf, .jpeg])
-        XCTAssertEqual(model.ringTitle(for: .jpeg, scope: .images), "Client JPEG")
+        XCTAssertEqual(model.ringFormats([.jpeg, .pdf], scope: .images, inputCount: 1), [.pdf, .jpeg])
+        XCTAssertEqual(model.ringTitle(for: .jpeg, scope: .images, inputCount: 1), "Client JPEG")
         _ = try XCTUnwrap(model.enqueueOverlay([source], format: .jpeg, scope: .images))
         try await wait { model.jobs.last?.status == .completed }
         let output = try XCTUnwrap(model.jobs.last?.outputs.first)
@@ -52,9 +52,9 @@ final class WorkflowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), original)
         await model.finishForTermination()
         let reopened = PanelModel(storeURL: journal)
-        XCTAssertEqual(reopened.ringFormats([.png, .pdf], scope: .images), [.pdf, .jpeg, .png])
-        XCTAssertEqual(reopened.ringTitle(for: .jpeg, scope: .images), "Client JPEG")
-        XCTAssertEqual(reopened.ringFormats([.pptx], scope: .documents), [.pptx])
+        XCTAssertEqual(reopened.ringFormats([.png, .pdf], scope: .images, inputCount: 1), [.pdf, .jpeg, .png])
+        XCTAssertEqual(reopened.ringTitle(for: .jpeg, scope: .images, inputCount: 1), "Client JPEG")
+        XCTAssertEqual(reopened.ringFormats([.pptx], scope: .documents, inputCount: 1), [.pptx])
     }
 
     func testDecodedFileTypesSelectRingPresetsEvenWithMisleadingExtensions() throws {

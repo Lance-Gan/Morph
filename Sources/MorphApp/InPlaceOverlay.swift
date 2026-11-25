@@ -114,9 +114,9 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
             switch result {
             case let .success(options) where !options.formats.isEmpty || options.hasAdvanced:
                 scope = options.scope
-                state.formats = model.ringFormats(options.formats, scope: scope)
+                state.formats = model.ringFormats(options.formats, scope: scope, inputCount: selection.count)
                 state.offersAdvanced = options.hasAdvanced
-                state.titles = Dictionary(uniqueKeysWithValues: state.formats.map { ($0, model.ringTitle(for: $0, scope: scope)) })
+                state.titles = Dictionary(uniqueKeysWithValues: state.formats.map { ($0, model.ringTitle(for: $0, scope: scope, inputCount: selection.count)) })
                 state.message = nil
                 if Self.measuresLatency {
                     let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000

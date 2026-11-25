@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.4.0 · Build 4 · In development
+## 0.4.0 · Build 5 candidate
+
+* Changing a PowerPoint from Studio to Paper keeps reviewed slide titles and regenerates the preview with the selected style.
+* The ring, workbench and inspector share the selection's supported advanced actions. A long PDF retains page export and extraction when it exceeds the OCR limit.
+* Invalid image dimensions and page ranges show their correction beside the disabled Preview and Export controls. A corrected recipe makes the actions available again.
+
+## 0.4.0 · Build 4 · Reviewed development image
 
 * Pointer-relative glass controls, a quiet cancel center and a two-stroke success gesture that becomes an actionable receipt.
 * An optional drag-and-pause gesture, configurable Finder shortcut, pinned image presets and ordered ring actions.
