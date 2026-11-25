@@ -37,4 +37,6 @@ On November 25 the retry measured the current generated Desktop icon at (670, 37
 
 Two bounded IPv4 pushes of Finder evidence commit `990c601` and a subsequent IPv6 push reached their time limits. After those attempts GitHub's authenticated API returned `Lance-Gan`, `Lance-Gan/Morph`, `PRIVATE` and remote tip `b5200809b399f1ef80142bd78bd066103f1ebc50`. The local product source and the earlier design milestone are already reachable from that remote tip. The newest movies and acceptance changes were still local at this check. See STATUS for subsequent receipts.
 
+Transport recovered on November 26. The official HTTPS Git service responded to both address families. The confirmed owner and private branch accepted a normal IPv6 HTTP/1.1 fast-forward, with a command-scoped 8 MiB POST buffer for the 2.17 MB pack. The push exited 0 and the independent API readback matched `d390054cb09222ffb3a0df64c1b428b019dd5391`. The earlier timeouts have no confirmed single cause.
+
 Intel hardware, macOS 14 hardware, two physical displays and an observed physical sleep/wake cycle are unavailable in the current session. Universal linking, deployment-target compilation, simulated overlapping notifications and layout tests provide separate evidence. The 0.4 branch fast-forward through `fce5bb5` succeeded and was read back following an earlier transient HTTPS timeout.

@@ -7,12 +7,37 @@ qa="${TMPDIR:-/tmp}/morph-finder-ui-$(id -u)-$key"
 args=(-project tests/FinderDragUI/FinderDragUI.xcodeproj -scheme FinderDragUI -destination 'platform=macOS' -derivedDataPath "$qa" -parallel-testing-enabled NO)
 case "${1:-build}" in
   build) xcodebuild "${args[@]}" build-for-testing ;;
-  run|desktop|context)
+  desktop-film)
+    evidence="${MORPH_FINDER_EVIDENCE:-$PWD/build/evidence/v04/finder}"
+    mkdir -p "$evidence"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/record-desktop-overlay.swift -o "$evidence/record-desktop"
+    xcrun swiftc -parse-as-library scripts/test-visible-desktop.swift -o "$evidence/visible-desktop"
+    xcodebuild "${args[@]}" build-for-testing
+    export MORPH_DESKTOP_RECORD=1
+    export MORPH_DESKTOP_REQUIRE_FILM=1
+    exec "$evidence/visible-desktop"
+    ;;
+  check-session|run|desktop|context|dwell|keyboard|cancel|multiwindow|edge|advanced)
     mode=$1
-    export TEST_RUNNER_MORPH_EXPECTED_APP="${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}"
-    evidence="$PWD/build/evidence/v03"
+    # Stop before creating a Desktop file, launching XCTest or recording a locked session.
+    xcrun swift -e 'import CoreGraphics
+      import Darwin
+      let state = CGSessionCopyCurrentDictionary() as? [String: Any]
+      guard state?[kCGSessionOnConsoleKey as String] as? Bool == true,
+            state?["CGSSessionScreenIsLocked"] as? Bool != true else {
+          print("MORPH_FINDER_SKIP console unavailable or locked; no fixture or test actions issued")
+          exit(77)
+      }'
+    if [[ "$mode" == check-session ]]; then echo "MORPH_FINDER_READY unlocked console"; exit 0; fi
+    evidence="${MORPH_FINDER_EVIDENCE:-$PWD/build/evidence/v04/finder}"
     mkdir -p "$evidence"
     staged=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Finder-QA.XXXXXXXX")
+    if [[ "$mode" == desktop && -d "${MORPH_DESKTOP_HARNESS_DIR:-}" ]]; then
+      echo "$staged" > "$MORPH_DESKTOP_HARNESS_DIR/staging"
+      # Only exact folder names from the 0.4 project's own prior fixture runs may be closed.
+      { rg --no-heading --no-filename -o 'MORPH_QA_READY [A-F0-9]{8}' "$evidence" "$PWD/build/evidence/v04/ring" -g '*.log' -g '*.txt' || true; } |
+        awk '{print "Morph Ring QA " $2; print "Morph Peer QA " $2}' | sort -u > "$staged/previous-fixture-windows.txt"
+    fi
     cp tests/fixtures/red-white-64x32.heic "$staged/"
     id=$(uuidgen | cut -c1-8)
     source_dir="$staged/Morph Ring QA $id"
@@ -48,29 +73,56 @@ case "${1:-build}" in
               "$(shasum -a 256 "$desktop_output" | cut -d' ' -f1)" == "$expected" ]]; then /bin/unlink "$desktop_output"; fi
       }
       trap cleanup_fixture EXIT
+    elif [[ "$mode" == edge ]]; then
+      test_name=testFinderDragAtScreenEdge
+    elif [[ "$mode" == multiwindow ]]; then
+      mkdir "$staged/Morph Peer QA $id"
+      cp "$staged/red-white-64x32.heic" "$staged/Morph Peer QA $id/Morph test $id.heic"
+      test_name=testShiftDragWithTwoFinderWindows
+    elif [[ "$mode" == cancel ]]; then
+      test_name=testCancelFinderDragAtCenter
+    elif [[ "$mode" == advanced ]]; then
+      test_name=testFinderAdvancedKeepsFocus
+    elif [[ "$mode" == keyboard ]]; then
+      test_name=testFinderServiceSelectionToPNG
+    elif [[ "$mode" == dwell ]]; then
+      test_name=testMouseOnlyDwellDragToPNG
     elif [[ "$mode" == context ]]; then
       test_name=testFinderPreservesContextMenu
     fi
-    if [[ "$mode" == run && -x "$evidence/record" && -f "$evidence/record-drag.enabled" ]]; then
+    if [[ "$mode" != desktop && "$mode" != context && -x "$evidence/record" && -f "$evidence/record-drag.enabled" ]]; then
       ditto "$evidence/record" "$staged/record"
       touch "$staged/record.enabled"
+    fi
+    if [[ "$mode" == desktop && -x "$evidence/record-desktop" && "${MORPH_DESKTOP_RECORD:-1}" == 1 ]]; then
+      touch "$staged/desktop-record.enabled"
     fi
     # The UI runner only reads the fixtures. The operator process owns evidence and recording.
     log="$staged/xcodebuild.log"
     xcodebuild "${args[@]}" -collect-test-diagnostics never "-only-testing:FinderDragUI/FinderDragTests/$test_name" test-without-building > "$log" 2>&1 &
     test_pid=$!
     recorder_pid=''
+    film_delivered=0
     if [[ -f "$staged/record.enabled" ]]; then
       while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_READY $id" "$log"; do sleep 0.2; done
       if grep -Fq "MORPH_QA_READY $id" "$log"; then
         movie="$staged/finder-drag-$id.mp4"
-        "$staged/record" "Morph Ring QA $id" "$movie" 30 &
+        "$staged/record" "Morph Ring QA $id" "$movie" 85 &
         recorder_pid=$!
         while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_STOP $id" "$log"; do sleep 0.2; done
         touch "$movie.stop"
       fi
     fi
     if [[ "$mode" == desktop ]]; then
+      if [[ -f "$staged/desktop-record.enabled" ]]; then
+        while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_READY $id" "$log"; do sleep 0.2; done
+        if [[ -s "$staged/desktop-morph.pid" && -s "$staged/desktop-source.point" ]]; then
+          movie="$staged/finder-drag-$id.mp4"
+          ( "$evidence/record-desktop" "$movie" "$staged" "$(cat "$staged/desktop-morph.pid")" > "$staged/desktop-film.log" 2>&1 ||
+            { touch "$movie.unavailable"; exit 1; } ) &
+          recorder_pid=$!
+        fi
+      fi
       while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_DESKTOP_DROPPED $id" "$log"; do sleep 0.2; done
       for ((i=0; i<40; i++)); do
         if [[ -f "$desktop_output" && ! -L "$desktop_output" ]]; then
@@ -89,14 +141,37 @@ case "${1:-build}" in
     fi
     status=0
     wait "$test_pid" || status=$?
-    if [[ -n "$recorder_pid" ]]; then wait "$recorder_pid" || status=1; fi
+    if [[ "$status" == 0 ]] && grep -Fq 'Test skipped' "$log"; then
+      # XCTest reports a skipped case as successful at the process level.
+      status=77
+    elif [[ "$mode" == desktop && "$status" == 0 && ! -s "$staged/desktop-verified" ]]; then
+      status=1
+    fi
+    if [[ -n "$recorder_pid" && "$mode" == desktop ]]; then
+      touch "$movie.stop"
+      if wait "$recorder_pid" && [[ -s "$movie" && -s "$staged/desktop-verified" && "$status" == 0 ]] &&
+          grep -Eq '^MORPH_DESKTOP_FILM sourceSamples=[1-9][0-9]* nativeGhostSamples=[0-9]+ verifiedOutputSamples=[1-9][0-9]* ringSamples=[1-9][0-9]*$' "$staged/desktop-film.log"; then
+        cp -n "$movie" "$evidence/"
+        cmp -s "$movie" "$evidence/${movie##*/}"
+        if [[ -f "$movie.output-icon.png" ]]; then cp -n "$movie.output-icon.png" "$evidence/"; fi
+        film_delivered=1
+      else
+        echo "Desktop movie unavailable. See $staged/desktop-film.log for capture diagnostics."
+      fi
+      grep -F MORPH_DESKTOP_FILM "$staged/desktop-film.log" || true
+    elif [[ -n "$recorder_pid" ]]; then wait "$recorder_pid" || status=1; fi
+    if [[ "$mode" == desktop && "${MORPH_DESKTOP_REQUIRE_FILM:-0}" == 1 && "$status" == 0 && "$film_delivered" != 1 ]]; then
+      echo "MORPH_DESKTOP_FILM_REQUIRED missing verified recording; the PNG conversion was independently verified."
+      status=1
+    fi
     cat "$log"
     grep -F "MORPH_QA_READY $id" "$log" > "$staged/finder-drag-$id.txt" || true
     for file in "$staged"/finder-drag-*.txt "$staged"/finder-drag-*.mp4; do
+      if [[ "$mode" == desktop && "$file" == *.mp4 ]]; then continue; fi
       if [[ -f "$file" ]]; then cp -n "$file" "$evidence/"; fi
     done
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|run|desktop|context" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced" >&2; exit 2 ;;
 esac

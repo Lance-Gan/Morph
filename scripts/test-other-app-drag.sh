@@ -26,7 +26,7 @@ case "${1:-build}" in
     cp tests/fixtures/red-white-64x32.heic "$root/Sample.heic"
     export TEST_RUNNER_MORPH_OTHER_ROOT="$root"
     export TEST_RUNNER_MORPH_OTHER_LAB="$lab"
-    export TEST_RUNNER_MORPH_TESTED_BUNDLE="$PWD/build/Morph.app"
+    export TEST_RUNNER_MORPH_TESTED_BUNDLE="${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}"
     echo "Synthetic test output directory $root"
     xcodebuild -project "$driver/FinderDragUI.xcodeproj" -scheme FinderDragUI -destination 'platform=macOS' -derivedDataPath "$qa/Derived" -parallel-testing-enabled NO test-without-building
     ;;
