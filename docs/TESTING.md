@@ -1,4 +1,17 @@
-# Morph 0.2 verification
+# Morph verification
+
+## 0.4 reviewed Release on macOS 26.6.1
+
+On the M4 Mac, a fresh `git archive` of product commit `fcbf508eb95aedbdce434601047201e7a907cfbf` compiled with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. The first compilation without `-enable-testing` exposed the Release configuration's disabled `@testable` imports. The corrected build exited 0. The same archived test binary ran both complementary selections below. All **75 distinct XCTest cases passed** with zero skipped. The Release suite and external application UI drivers run in separate processes.
+
+| Release tests | Exact selection | Result and local log |
+|---|---|---|
+| Engines, document, queue and non-window cases | `xcrun swift test -c release --skip-build --skip 'InPlaceLensTests\|InPlaceGestureTests\|InPlaceOverlayTests\|PanelRenderTests\|testSelectionToActionablePetals'` | 54 passed in 101.502 s. `build/evidence/v04/clean-release-core.log` |
+| Native panels, gestures, in-place overlay and presentation timing | Same command with `--filter` in place of `--skip` | 21 passed in 16.196 s. `build/evidence/v04/clean-release-ui.log` |
+
+To reproduce, run in a logged-in Mac session. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` and `MORPH_RUN_BENCHMARKS=1`. Point `MORPH_PANEL_CAPTURE_DIR`, `MORPH_INPLACE_CAPTURE_DIR` and `MORPH_CONTENT_CAPTURE_DIR` at separate writable directories in the archive. Set all three when running the complete suite. Use `caffeinate -du` in front of the window test command to keep the display awake for the run. [Installed Finder gestures and recordings](V04_VISUAL_QA.md) · [Advanced inspector evidence](V04_ADVANCED_QA.md) · [Package identity](INSTALL_QA.md)
+
+## Morph 0.2 verification
 
 The current Release app and disk image are local development builds for macOS. The results below cover one Apple Silicon Mac in a logged-in graphical session. Each capture contains only generated project material.
 

@@ -8,7 +8,7 @@ Morph converts local files from a ring beside the pointer. It runs in the menu b
 2. In Finder, start dragging a photo such as `Coast.heic` and hold **Shift**. When the format ring appears, move onto **PNG** and release the mouse. You can let go of Shift as soon as the ring appears. Releasing over the center selects no format.
 3. Look for `Coast.png` in the source folder, or in your configured destination. If that name exists, Morph uses `Coast (2).png` or the next available number. For a batch, select the files together and drag the selection. The ring offers the formats they have in common.
 
-The glass check draws after the output has been verified and saved. The receipt then expands with the output name. Hover over its actions to reveal, open or copy the result.
+After Morph has verified and saved the output, the check draws and the receipt expands with the output name. Click its **…** menu to preview, reveal or copy the saved files. A single output also offers **Open**. Moving the pointer over the receipt keeps it visible. [Watch a Finder conversion](docs/evidence/v04/finder/A-shift-drag.mp4)
 
 **Use the keyboard.** Select a file in Finder, leave the pointer near it and press **⇧⌘M** (Shift–Command–M). You can also choose **Finder → Services → Show Morph Ring**. Click a format, press its displayed number, or use the arrow keys and Return. Esc dismisses the ring. If the shortcut is unavailable, check the assignment shown in Finder's Services menu.
 
@@ -44,7 +44,7 @@ For your own selection, Control-click one or more files in Finder and choose **C
 | --- | --- |
 | Still PNG | JPEG, PDF |
 | JPEG | PNG, PDF |
-| Still HEIC | JPEG, PNG, PDF |
+| Decodable still HEIC, TIFF, GIF or WebP | JPEG, PNG, PDF |
 | Single-page PDF with copying allowed | PNG, JPEG. Eligible documents also offer Markdown, editable PowerPoint and OPML. |
 | Multi-page PDF with copying allowed | Markdown, editable PowerPoint, OPML. Advanced also offers per-page PNG, JPEG, PDF and selected-page PDF. |
 | Word document (.docx) | Markdown, editable PowerPoint, OPML |
