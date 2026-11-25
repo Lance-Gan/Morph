@@ -7,6 +7,10 @@ V04-00 baseline test and signature findings are in [Testing](TESTING.md) and [In
 
 **Integrated build 4.** The private v0.4 branch baseline was read back at `20422087c58f34d04e99bad1c5fa596a572a86d1`. The native app now includes capsular glass targets, an in-place inspector, verified-output stroke and receipt, a pointer-only dwell option, media recipes and presentation modes. A renamed PDF was originally classified for a preset by suffix. The complete path from capabilities to ring title and submission now uses the same decoded source category. The focused suite passed 43 tests. The ordered merge and page-export test restarts the actual queue, resumes and reopens both page files. The first integrated 0.4 installer mounted, matched the ZIP, passed deep strict code-sign verification and contained both CPU slices. UI checks against the final inspector build are in progress. [Live requirements](REQUIREMENTS_TRACEABILITY.md) · [Reproduction](TESTING.md)
 
+### 0.4 integrated regression checkpoint
+
+The build-4 integration passed all 72 strict tests with all capture flags. Three configuration variants were exercised by native Finder drags. The release candidate remains under real-window and installation review. Recent checksum receipts may differ while the inspector is being revised. Use the matching artifact hash recorded in the final install check.
+
 ## Morph 0.3
 
 R01–R08 **IN_PROGRESS** on `codex/v0.3-product-overhaul`. The original private branch and local tag `morph-v0.2.0-baseline` retain `042c62ec8eafbc69cff8d3be5ba89a88604d4e9e`. The 0.2 ledger below is historical.
@@ -70,7 +74,3 @@ Only the existing development branch receives normal fast-forward pushes. Local 
 | T08 universal app and development installer | `a75c3bcbb596f096c9b88f91b8b9de97f9a52810` (remote verified) |
 
 Archived T08 commit `a75c3bc` also rebuilt as a universal Release from a clean temporary tree, passed strict code-sign verification, and repeated all 41 strict tests successfully. The source, sample screenshots and QA instructions can be recovered from the private branch. [Clean rebuild evidence](TESTING.md)
-
-### 0.4 integrated regression checkpoint
-
-The build-4 integration passed all 72 strict tests with all capture flags. Three configuration variants were exercised by native Finder drags. The release candidate remains under real-window and installation review. Recent checksum receipts may differ while the inspector is being revised. Use the matching artifact hash recorded in the final install check.

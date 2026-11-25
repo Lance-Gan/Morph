@@ -1,4 +1,6 @@
 import AppKit
+import QuickLook
+@preconcurrency import QuickLookThumbnailing
 import ConversionCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -368,6 +370,33 @@ struct AdvancedConversion: View {
     }
 }
 
+/// A preview owns a private directory containing one validated PowerPoint export.
+final class DeckDraft: Sendable {
+    let url: URL
+    let byteCount: Int64
+    private let directory: URL
+
+    init(input: URL, options: ContentOptions) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Morph-Deck-Preview-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        do {
+            let result = try ContentEngine().convert(input, to: .pptx, directory: folder, options: options)
+            try Task.checkCancellation()
+            guard let size = try result.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0 else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            url = result
+            byteCount = Int64(size)
+            directory = folder
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    deinit { try? FileManager.default.removeItem(at: directory) }
+}
+
 struct PresentationEditor: View {
     let files: [URL]
     let submit: (ContentOptions) -> Void
@@ -377,6 +406,36 @@ struct PresentationEditor: View {
     @State private var failure: String?
     @State private var preparing = true
     @State private var preparedOptions: ContentOptions?
+    @State private var draftID: UUID?
+    @State private var draft: DeckDraft?
+    @State private var draftError: String?
+    @State private var originalPage: CGImage?
+    @State private var encodedPage: CGImage?
+    @State private var quickLook: URL?
+
+    private var exportOptions: ContentOptions {
+        var recipe = options
+        if files.count == 1 && options.mode != .visualCopy { recipe.editedTitles = titles }
+        return recipe
+    }
+
+    private func discardDraft() {
+        draftID = nil
+        quickLook = nil
+        originalPage = nil
+        encodedPage = nil
+        draft = nil
+        draftError = nil
+    }
+
+    private func firstPage(of url: URL) async -> CGImage? {
+        let generator = QLThumbnailGenerator.shared
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: .init(width: 300, height: 190),
+                                                   scale: 2, representationTypes: .thumbnail)
+        return await withTaskCancellationHandler {
+            try? await generator.generateBestRepresentation(for: request).cgImage
+        } onCancel: { generator.cancel(request) }
+    }
 
     init(files: [URL], initial: ContentOptions, submit: @escaping (ContentOptions) -> Void) {
         self.files = files
@@ -451,13 +510,51 @@ struct PresentationEditor: View {
                     }
                 }.frame(maxHeight: 170)
             }
+            if let draft {
+                HStack(alignment: .top) {
+                    if let originalPage { thumbnail(originalPage, title: "Source") }
+                    if let encodedPage { thumbnail(encodedPage, title: "First slide") }
+                }
+                HStack {
+                    Text("\(ByteCountFormatter.string(fromByteCount: draft.byteCount, countStyle: .file)) · PPTX")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Open preview") { quickLook = draft.url }
+                }
+            } else if draftID != nil {
+                HStack {
+                    ProgressView("Generating PowerPoint preview…").controlSize(.small)
+                    Button("Cancel preview") { discardDraft() }
+                }
+            } else if let draftError { Text(draftError).font(.caption).textSelection(.enabled) }
             HStack {
+                Button(draft == nil ? "Preview deck" : "Refresh preview") {
+                    discardDraft()
+                    draftID = UUID()
+                }.disabled(draftID != nil && draft == nil)
                 Spacer()
-                Button("Export PowerPoint") {
-                    var recipe = options
-                    if files.count == 1 && options.mode != .visualCopy { recipe.editedTitles = titles }
-                    submit(recipe)
-                }.buttonStyle(.borderedProminent).disabled(preparing || preparedOptions != options || titles.isEmpty || failure != nil)
+                Button("Export PowerPoint") { submit(exportOptions) }.buttonStyle(.borderedProminent)
+            }.disabled(preparing || preparedOptions != options || titles.isEmpty || failure != nil)
+        }
+        .quickLookPreview($quickLook)
+        .onChange(of: exportOptions) { _, _ in discardDraft() }
+        .onChange(of: files) { _, _ in discardDraft() }
+        .onDisappear { discardDraft() }
+        .task(id: draftID) {
+            guard let id = draftID, let input = files.first else { return }
+            let snapshot = exportOptions
+            do {
+                let result = try await inspectInBackground([input]) { try DeckDraft(input: input, options: snapshot) }
+                guard !Task.isCancelled, draftID == id, exportOptions == snapshot else { return }
+                let source = await firstPage(of: input)
+                let slide = await firstPage(of: result.url)
+                guard !Task.isCancelled, draftID == id, exportOptions == snapshot else { return }
+                originalPage = source
+                encodedPage = slide
+                draft = result
+            } catch {
+                guard !Task.isCancelled, draftID == id else { return }
+                draftError = error.localizedDescription
+                draftID = nil
             }
         }
         .task(id: files) {
@@ -491,6 +588,13 @@ struct PresentationEditor: View {
                 failure = error.localizedDescription
             }
             preparing = false
+        }
+    }
+
+    private func thumbnail(_ image: CGImage, title: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Image(decorative: image, scale: 2).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 80)
+            Text(title).font(.caption).foregroundStyle(.secondary)
         }
     }
 

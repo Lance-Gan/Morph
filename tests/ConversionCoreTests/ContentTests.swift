@@ -161,6 +161,34 @@ final class ContentTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), original)
     }
 
+    func testMarginFolioKeepsFigureAndFindsSmallScannedBody() throws {
+        let url = folder.appendingPathComponent("Illustrated log.pdf")
+        var box = CGRect(x: 0, y: 0, width: 600, height: 500)
+        let page = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+        let illustration = try bitmap(width: 270, height: 150)
+        illustration.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        illustration.fill(CGRect(x: 0, y: 0, width: 270, height: 150))
+        illustration.setFillColor(CGColor(gray: 0.25, alpha: 1))
+        illustration.fillEllipse(in: CGRect(x: 52, y: 62, width: 97, height: 74))
+        page.beginPDFPage(nil)
+        page.draw(try XCTUnwrap(illustration.makeImage()), in: box)
+        text("Folio 37", at: CGPoint(x: 250, y: 24), size: 14, in: page)
+        page.endPDFPage()
+        page.beginPDFPage(nil)
+        text("Field station log", at: CGPoint(x: 10, y: 15), size: 22, in: illustration)
+        page.draw(try XCTUnwrap(illustration.makeImage()), in: CGRect(x: 35, y: 220, width: 270, height: 150))
+        text("Folio 38", at: CGPoint(x: 250, y: 24), size: 14, in: page)
+        page.endPDFPage()
+        page.closePDF()
+        let result = try String(contentsOf: engine.convert(url, to: .markdown), encoding: .utf8)
+        XCTAssertTrue(result.localizedCaseInsensitiveContains("Field station log"))
+        let parts = result.components(separatedBy: "Folio 38")
+        XCTAssertEqual(parts.count, 2)
+        let sections = result.components(separatedBy: "\n## ")
+        XCTAssertEqual(sections.count, 3)
+        XCTAssertTrue(sections[1].contains("data:image/jpeg;base64,"))
+    }
+
     func testTwoColumnBodyReadsDownEachColumnAndRejectsCitationAsHeading() throws {
         let url = folder.appendingPathComponent("Column sample.pdf")
         var bounds = CGRect(x: 0, y: 0, width: 600, height: 500)

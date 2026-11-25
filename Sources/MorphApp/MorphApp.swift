@@ -15,10 +15,24 @@ enum MorphApp {
     }
 }
 
+/// Screen and session notifications can be nested or duplicated around a wake.
+struct GestureAvailability {
+    enum Reason: Hashable { case sleeping, screensAsleep, inactiveSession }
+    private var suspended = Set<Reason>()
+    var available: Bool { suspended.isEmpty }
+
+    mutating func update(_ reason: Reason, suspended shouldSuspend: Bool) -> Bool {
+        let before = available
+        if shouldSuspend { suspended.insert(reason) } else { suspended.remove(reason) }
+        return before != available
+    }
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model: PanelModel
     private var terminating = false
+    private var gestureAvailability = GestureAvailability()
     private var serviceRequest: Task<Void, Never>?
     init(model: PanelModel = PanelModel()) {
         self.model = model
@@ -80,8 +94,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         overlay.destinationActivity = { [weak self] in self?.gestures.noteDestinationActivity() }
         gestures.start()
         shortcut.start()
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+                     NSWorkspace.screensDidSleepNotification, NSWorkspace.screensDidWakeNotification,
+                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            workspace.addObserver(self, selector: #selector(sessionChanged), name: name, object: nil)
+        }
+
         NotificationCenter.default.addObserver(self, selector: #selector(applyGesturePreferences),
             name: UserDefaults.didChangeNotification, object: nil)
+    }
+
+    @objc private func sessionChanged(_ notification: Notification) {
+        guard !terminating else { return }
+        let change: (GestureAvailability.Reason, Bool)
+        switch notification.name {
+        case NSWorkspace.willSleepNotification: change = (.sleeping, true)
+        case NSWorkspace.didWakeNotification: change = (.sleeping, false)
+        case NSWorkspace.screensDidSleepNotification: change = (.screensAsleep, true)
+        case NSWorkspace.screensDidWakeNotification: change = (.screensAsleep, false)
+        case NSWorkspace.sessionDidResignActiveNotification: change = (.inactiveSession, true)
+        case NSWorkspace.sessionDidBecomeActiveNotification: change = (.inactiveSession, false)
+        default: return
+        }
+        guard gestureAvailability.update(change.0, suspended: change.1) else { return }
+        if gestureAvailability.available {
+            gestures.start()
+            shortcut.start()
+        } else {
+            serviceRequest?.cancel()
+            gestures.stop()
+            shortcut.stop()
+            inspector.close()
+            overlay.dismiss()
+        }
     }
 
     @objc private func applyGesturePreferences() {

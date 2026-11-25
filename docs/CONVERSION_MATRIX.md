@@ -1,4 +1,25 @@
-# Conversion formats in Morph 0.2
+# Morph conversion matrix
+
+## Version 0.4
+
+The quick ring offers an intersection of the formats available for the selected bytes. **Advanced** opens the file inspector for page ranges, ordering, size, compression, text extraction and slide planning. The output directory defaults to the source folder. Exclusive publication assigns numbered names when a file already exists.
+
+| Selection | Quick conversion | Additional actions in the inspector |
+|---|---|---|
+| One still PNG or JPEG | PNG → JPEG/PDF, JPEG → PNG/PDF | Export PNG or JPEG with an optional maximum edge. Adjust JPEG quality, preview the encoding, save a named image preset, or copy recognized text. |
+| One still HEIC, TIFF, GIF or WebP | JPEG, PNG, PDF when the local decoder accepts the still | Same image actions. Multi-frame inputs are rejected. |
+| Multiple still images | Shared quick formats, one result per input | Reorder the files, then combine them into one PDF. Choose original page size, A4 or US Letter. |
+| One unprotected PDF | On one page, PNG or JPEG at 144 dpi. Eligible documents also offer Markdown, OPML and PPTX. | Export PNG, JPEG or separate PDFs in the given page order. Extract one PDF containing selected pages. Copy recognized text. |
+| Multiple eligible PDFs, or a mixture of PDFs and still images | Shared quick formats when available | Combine into one PDF in input order. Original page sizes are used when a PDF is present. |
+| Local DOCX | PPTX, Markdown, OPML | Review and edit the slide outline. Choose Faithful or Presentation. Visual Copy takes PDF pages as input. |
+
+For example, entering `3, 1–2` exports pages three, one and two in that order. Split outputs include the three-digit **source** page number. Duplicate or out-of-range pages report an error. Page extraction and PDF merge preserve native page content, including searchable text in the tested fixtures. Rasterizing a PDF to an image turns its selected page into pixels.
+
+JPEG uses lossy compression and a white matte. Resizing preserves the aspect ratio and never enlarges a smaller input. New images use re-encoded pixels with orientation applied. Original EXIF/IPTC metadata, device-specific color/HDR details and auxiliary images have no guaranteed round trip. The inspector's **Encoded** byte count measures the temporary file created by the selected codec. For multi-page PDF output, that count covers the entire file. The two displayed images are downsized for viewing.
+
+On the audited Mac the internal ImageIO engine could write single-frame GIF/TIFF and read WebP. The inspector exposes PNG/JPEG for image export. It offers no WebP encoder on this machine. SVG rasterization, SVG-preserving export, DOCX → PDF, PDF → DOCX, audio/video, spreadsheet conversion and batch rename remain outside the available actions. Media operations cap a selection at 160 inputs. Merged documents cap input bytes at 256 MiB, raster accumulation at 100 million pixels and output pages at 1,000. Each input still meets its own decoding limits. Quick OCR caps the combined page count at 160. [Media engine tests](../tests/ConversionCoreTests/MediaTests.swift) · [Document fidelity](CONTENT_CONVERSION.md) · [Resource and recovery checks](V04_PERFORMANCE.md)
+
+## Historical 0.2 matrix
 
 Select several files to see their shared targets. Each source produces its own output. The source remains byte-for-byte intact. Existing names cause numbered copies in the chosen folder.
 

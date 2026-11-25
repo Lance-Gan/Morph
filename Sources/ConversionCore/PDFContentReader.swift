@@ -16,13 +16,17 @@ enum PDFContentReader {
                 guard page.numberOfCharacters <= 500_000 else { throw ContentError.limit }
                 var lines = nativeLines(on: page)
                 let regions = try ImageRegions.on(page)
-                let scanned = lines.isEmpty || (regions.contains { $0.width * $0.height > bounds.width * bounds.height * 0.30 } &&
-                    (lines.count < 4 || lines.allSatisfy { $0.frame.midY < bounds.minY + 0.15 * bounds.height || $0.frame.midY > bounds.maxY - 0.15 * bounds.height }))
-                if scanned {
+                let body = bounds.insetBy(dx: 0, dy: bounds.height * 0.15)
+                let hasBodyText = lines.contains { body.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+                let hasLargeImage = regions.contains { $0.width * $0.height > bounds.width * bounds.height * 0.30 }
+                var recoveredBodyLines = 0
+                if lines.isEmpty || !hasBodyText || (lines.count < 4 && hasLargeImage) {
                     let indexed = lines
-                    lines += try recognize(page).filter { observation in
+                    let recovered = try recognize(page).filter { observation in
                         !indexed.contains { $0.overlaps(observation) }
                     }
+                    recoveredBodyLines = recovered.filter { $0.frame.intersects(body) && $0.text.count >= 8 }.count
+                    lines += recovered
                 }
                 lines = ordered(lines, in: bounds)
                 characterCount += lines.reduce(0) { $0 + $1.text.utf8.count }
@@ -36,7 +40,7 @@ enum PDFContentReader {
                 let captions = lines.filter { $0.text.range(of: #"^(Fig(ure)?\.?|Table)\s*\d+"#, options: [.regularExpression, .caseInsensitive]) != nil }
                 for (ordinal, region) in regions.enumerated() {
                     // Recover readable OCR from full-page scans without embedding the same page twice.
-                    if scanned && !lines.isEmpty && region.width * region.height > bounds.width * bounds.height * 0.60 { continue }
+                    if recoveredBodyLines >= 2 && region.width * region.height > bounds.width * bounds.height * 0.60 { continue }
                     let caption = captions.filter { abs($0.frame.midY - region.minY) < 45 && $0.frame.maxX > region.minX && $0.frame.minX < region.maxX }
                         .min { abs($0.frame.midY - region.minY) < abs($1.frame.midY - region.minY) }
                     let name = caption?.text ?? "Figure \(ordinal + 1) · \(label)"

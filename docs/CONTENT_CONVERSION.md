@@ -1,5 +1,31 @@
 # Local document conversion
 
+## Version 0.4
+
+| PowerPoint mode | Content and editing | Controls |
+|---|---|---|
+| Faithful | Reflows the extracted source into native text, tables, supported charts and individual pictures. Dense pages can span several slides. | Studio/Paper styling, text density and editable slide titles. |
+| Presentation | Selects passages and evidence from the source using deterministic local rules. Consecutive spans compete for the slide budget. The engine favors charts and figures in evidence reviews. | Up to 1–60 slides, general/technical audience, briefing/evidence review purpose, style, density and editable titles. The limit never pads a short deck with empty slides. |
+| Visual Copy | Renders each PDF page into one slide picture. The first page sets the deck aspect ratio. Subsequent pages fit inside that canvas. Users can move the picture. Page text, tables and diagrams remain pixels. | PDF input, one slide per page. |
+
+On a hybrid page, PDFKit supplies native text, position and image placement. A page containing only margin text triggers Vision even if the scanned text occupies a small region. A large image with few native lines also triggers OCR. When a page has a large illustration plus a selectable folio, the reader preserves the figure unless it actually recovered multiple lines of body text from the scan. Overlapping observations are deduplicated before ordering. A central gutter with parallel lines lets the extractor read down each column between spanning headings. The reader handles nested form transforms when a resource dictionary is present. For images, Core Graphics renders the visible region from the original page. This recovered the two Flate-compressed figures missed on the 0.3 paper fixture. Repeated small margin graphics and citation-like headings receive separate handling. Native PDF tables require a detectable row structure. Handwriting, inline images, unusual gutters, complex clipping and vector diagrams can still need manual review.
+
+## Independent paper and editing checks
+
+On 2026-11-25 the release-optimized core converted the seven-page, CC BY 4.0 *anywidget* paper, after its SHA-256 matched the publisher sample recorded below. Three fresh PPTX files reopened in python-pptx and each rendered in a separate headless LibreOffice export. Independently parsed PDF page counts matched the PPTX slide counts. An earlier Presentation render exposed journal navigation on slide one. Rerunning the current planner produced an opening explanation of the source project, followed by content from the paper. Use the outline to review the final selection.
+
+| Mode | Slides | Pictures | What was confirmed |
+|---|---:|---:|---|
+| Faithful | 39 | 3 | Both substantive published figures and one margin graphic survived. The prior export retained neither substantive figure. Text remained editable. The bibliography pages were labeled “References (continued)”. |
+| Presentation, technical evidence review, six-slide budget | 6 | 2 | Both figures remained. The edited first title persisted. The opening body describes the project and the output stays within the selected budget. |
+| Visual Copy | 7 | 7 | One page picture per slide, zero text runs. |
+
+The independent synthetic DOCX check changed a title, table cell and chart series, then saved and reopened the deck. The rendered five-page PDF contained the revised title and value 21.7. The input deck digest was unchanged. Automated native tests also cover a scanned body with a selectable folio, two-column order, citation labels, legacy settings, stale outline counts and multi-page image slides. Human review of presentation content, unaudited languages and atypical layouts remains necessary.
+
+To reproduce, link [the paper checker](../scripts/check-document-corpus.swift) against the current ConversionCore module, point it at the digest-matched paper and a fresh output folder, then render the three outputs with `soffice --headless --convert-to pdf`. For editable native objects, run [the editor round trip](../scripts/check-editability.py) on the synthetic five-slide Coastal measurements fixture. Local run records are in `build/evidence/v04/document/corpus-independent.log` and `corpus-independent-dir.txt`. After the folio/illustration fix the Release core and all three independent renders were rerun. The strict nine-case doc suite passed in 1.732 seconds. Final corpus proof is in `build/evidence/v04/document/corpus-final.log` and `corpus-final-dir.txt`. The author attribution, publisher URLs and original limitation report follow below.
+
+## Historical 0.2 implementation and checks
+
 Morph turns a PDF or Word document into an editable PowerPoint presentation, Markdown, or an OPML outline. The format chooser previews the source sections. The Studio and Paper presentation styles use 16:9 slides. Concise puts up to six wrapped body lines on a slide and Standard puts up to ten. Both retain the extracted text in its original language.
 
 ## What carries over

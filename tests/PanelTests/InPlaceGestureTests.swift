@@ -60,6 +60,20 @@ final class InPlaceGestureTests: XCTestCase {
         XCTAssertFalse(drag.restingIntent(at: moved, change: 6, now: 8, enabled: true))
     }
 
+    func testOverlappingScreenSleepAndSessionEventsResumeOnce() {
+        var state = GestureAvailability()
+        XCTAssertTrue(state.update(.screensAsleep, suspended: true))
+        XCTAssertFalse(state.update(.sleeping, suspended: true))
+        XCTAssertFalse(state.update(.inactiveSession, suspended: true))
+        XCTAssertFalse(state.update(.sleeping, suspended: false))
+        XCTAssertFalse(state.update(.screensAsleep, suspended: false))
+        XCTAssertFalse(state.update(.screensAsleep, suspended: false))
+        XCTAssertFalse(state.available)
+        XCTAssertTrue(state.update(.inactiveSession, suspended: false))
+        XCTAssertTrue(state.available)
+        XCTAssertFalse(state.update(.inactiveSession, suspended: false))
+    }
+
     func testSecondaryClickRemainsOrdinaryUntilStationaryHold() {
         let hold = RightHoldObservation(start: .zero, time: 10)
         XCTAssertEqual(hold.sample(at: .zero, now: 10.5, buttons: 2), .waiting)
