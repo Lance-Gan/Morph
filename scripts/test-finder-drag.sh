@@ -4,9 +4,29 @@ cd "$(dirname "$0")/.."
 export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}"
 key=$(pwd -P | shasum | cut -c1-12)
 qa="${TMPDIR:-/tmp}/morph-finder-ui-$(id -u)-$key"
+if [[ "${1:-build}" == build-film-tools && -z "${MORPH_FINDER_FILM_BUILD:-}" ]]; then
+  MORPH_FINDER_FILM_BUILD=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Finder-Film-Tools.XXXXXXXX")
+fi
+qa="${MORPH_FINDER_FILM_BUILD:-$qa}"
 args=(-project tests/FinderDragUI/FinderDragUI.xcodeproj -scheme FinderDragUI -destination 'platform=macOS' -derivedDataPath "$qa" -parallel-testing-enabled NO)
 case "${1:-build}" in
   build) xcodebuild "${args[@]}" build-for-testing ;;
+  build-film-tools)
+    mkdir -p "$qa"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/record-finder-overlay.swift -o "$qa/finder-recorder"
+    xcodebuild "${args[@]}" build-for-testing
+    echo "Built Finder film verifier: $qa/finder-recorder"
+    ;;
+  film)
+    case "${2:-}" in run|dwell|cancel) ;; *) echo "Usage: $0 film run|dwell|cancel" >&2; exit 2 ;; esac
+    scripts/test-finder-drag.sh check-session
+    : "${MORPH_EXPECTED_APP:?Set MORPH_EXPECTED_APP to the installed Morph.app under test}"
+    MORPH_FINDER_FILM_BUILD=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Finder-Film-Tools.XXXXXXXX")
+    export MORPH_FINDER_FILM_BUILD
+    scripts/test-finder-drag.sh build-film-tools
+    export MORPH_REQUIRE_FINDER_FILM=1
+    exec scripts/test-finder-drag.sh "$2"
+    ;;
   desktop-film)
     evidence="${MORPH_FINDER_EVIDENCE:-$PWD/build/evidence/v04/finder}"
     mkdir -p "$evidence"
@@ -90,7 +110,9 @@ case "${1:-build}" in
     elif [[ "$mode" == context ]]; then
       test_name=testFinderPreservesContextMenu
     fi
-    if [[ "$mode" != desktop && "$mode" != context && -x "$evidence/record" && -f "$evidence/record-drag.enabled" ]]; then
+    if [[ "${MORPH_REQUIRE_FINDER_FILM:-0}" == 1 ]]; then
+      touch "$staged/record.enabled"
+    elif [[ "$mode" != desktop && "$mode" != context && -x "$evidence/record" && -f "$evidence/record-drag.enabled" ]]; then
       ditto "$evidence/record" "$staged/record"
       touch "$staged/record.enabled"
     fi
@@ -107,9 +129,14 @@ case "${1:-build}" in
       while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_READY $id" "$log"; do sleep 0.2; done
       if grep -Fq "MORPH_QA_READY $id" "$log"; then
         movie="$staged/finder-drag-$id.mp4"
-        "$staged/record" "Morph Ring QA $id" "$movie" 85 &
-        recorder_pid=$!
-        while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_STOP $id" "$log"; do sleep 0.2; done
+        if [[ "${MORPH_REQUIRE_FINDER_FILM:-0}" == 1 ]]; then
+          "$qa/finder-recorder" "Morph Ring QA $id" "$movie" 85 --require-film > "$staged/finder-film.log" 2>&1 &
+          recorder_pid=$!
+        else
+          "$staged/record" "Morph Ring QA $id" "$movie" 85 &
+          recorder_pid=$!
+        fi
+        while kill -0 "$recorder_pid" 2>/dev/null && kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_STOP $id" "$log"; do sleep 0.2; done
         touch "$movie.stop"
       fi
     fi
@@ -159,6 +186,15 @@ case "${1:-build}" in
         echo "Desktop movie unavailable. See $staged/desktop-film.log for capture diagnostics."
       fi
       grep -F MORPH_DESKTOP_FILM "$staged/desktop-film.log" || true
+    elif [[ "${MORPH_REQUIRE_FINDER_FILM:-0}" == 1 ]]; then
+      if [[ -n "$recorder_pid" ]] && wait "$recorder_pid" && [[ "$status" == 0 && -s "$movie" ]] &&
+          grep -Fq "MORPH_QA_STOP $id" "$log" && grep -q '^MORPH_FINDER_FILM ' "$staged/finder-film.log"; then
+        echo "Review local Finder film: $movie"
+        grep '^MORPH_FINDER_FILM ' "$staged/finder-film.log"
+      elif [[ "$status" == 0 ]]; then
+        echo "Required Finder film missing or unverifiable. See $staged." >&2
+        status=1
+      fi
     elif [[ -n "$recorder_pid" ]]; then wait "$recorder_pid" || status=1; fi
     if [[ "$mode" == desktop && "${MORPH_DESKTOP_REQUIRE_FILM:-0}" == 1 && "$status" == 0 && "$film_delivered" != 1 ]]; then
       echo "MORPH_DESKTOP_FILM_REQUIRED missing verified recording; the PNG conversion was independently verified."
@@ -167,11 +203,11 @@ case "${1:-build}" in
     cat "$log"
     grep -F "MORPH_QA_READY $id" "$log" > "$staged/finder-drag-$id.txt" || true
     for file in "$staged"/finder-drag-*.txt "$staged"/finder-drag-*.mp4; do
-      if [[ "$mode" == desktop && "$file" == *.mp4 ]]; then continue; fi
+      if [[ "$file" == *.mp4 && ( "$mode" == desktop || "${MORPH_REQUIRE_FINDER_FILM:-0}" == 1 ) ]]; then continue; fi
       if [[ -f "$file" ]]; then cp -n "$file" "$evidence/"; fi
     done
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced" >&2; exit 2 ;;
 esac

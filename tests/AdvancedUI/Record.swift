@@ -15,15 +15,6 @@ private final class Movie: NSObject, SCRecordingOutputDelegate, @unchecked Senda
 
 @main private enum Run {
     @available(macOS 15, *) static func main() async throws {
-        if CommandLine.arguments == [CommandLine.arguments[0], "--can-drive"] {
-            let session = CGSessionCopyCurrentDictionary() as? [String: Any]
-            guard session?["kCGSSessionOnConsoleKey"] as? Bool == true,
-                  session?["CGSSessionScreenIsLocked"] as? Bool != true else {
-                print("The macOS console is locked or unavailable. No UI test was started.")
-                exit(77)
-            }
-            return
-        }
         guard CommandLine.arguments.count == 4 else { throw CocoaError(.fileReadInvalidFileName) }
         let dir = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let bundle = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true).resolvingSymlinksInPath()

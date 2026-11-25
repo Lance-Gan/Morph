@@ -6,9 +6,9 @@ key=$(pwd -P | shasum | cut -c1-12)
 qa="${TMPDIR:-/tmp}/morph-otherapp-ui-$(id -u)-$key"
 lab="$qa/Morph Drag Lab.app"
 driver="$qa/driver"
-mkdir -p "$driver" "$lab/Contents/MacOS"
 case "${1:-build}" in
   build)
+    mkdir -p "$driver" "$lab/Contents/MacOS"
     cp tests/OtherAppDragUI/Source-Info.plist "$lab/Contents/Info.plist"
     xcrun swiftc -swift-version 6 tests/OtherAppDragUI/Source.swift -o "$lab/Contents/MacOS/MorphDragLab"
     /usr/bin/xattr -cr "$lab"
@@ -19,6 +19,7 @@ case "${1:-build}" in
     xcodebuild -project "$driver/FinderDragUI.xcodeproj" -scheme FinderDragUI -destination 'platform=macOS' -derivedDataPath "$qa/Derived" build-for-testing
     ;;
   run|repeat)
+    scripts/test-finder-drag.sh check-session
     if [[ "$1" == repeat ]]; then export TEST_RUNNER_MORPH_OTHER_REPEAT_ONLY=1; fi
     root=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Other-App.XXXXXXXX")
     touch "$root/run.active"

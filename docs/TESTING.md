@@ -2,11 +2,18 @@
 
 ## Build 5 candidate on the M4 Mac
 
-A clean `git archive c3e4a1b` compiled all 81 XCTest cases with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. With `MORPH_RUN_BENCHMARKS=1` and `MORPH_CONTENT_CAPTURE_DIR` set to a new directory in the archive, the command below ran 71 distinct cases, zero failures and zero skips, in 99.680 s. Comparison against `xcrun swift test list -c release --skip-build` identified the other ten tests exactly. They comprise the four in-place overlay cases, three panel rendering cases, one material capture, the event monitor installation test and the actionable-petals timing test. Those cases and the external Finder drivers await an unlocked console on build 5.
+A clean `git archive c3e4a1b` compiled all 81 XCTest cases with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. With `MORPH_RUN_BENCHMARKS=1` and `MORPH_CONTENT_CAPTURE_DIR` set to a new directory in the archive, the command below ran 71 distinct cases, zero failures and zero skips, in 99.680 s. A second run on the identical test executable checked the AppKit mouse monitor lifecycle independently.
 
 ```sh
 xcrun swift test -c release --skip-build --skip 'InPlaceOverlayTests|PanelRenderTests|testCaptureInPlaceMaterialAndClearWindow|testIndependentMonitorInstallationAndTeardown|testSelectionToActionablePetals'
+xcrun swift test -c release --skip-build --filter InPlaceGestureTests.testIndependentMonitorInstallationAndTeardown
 ```
+
+The monitor test passed in 0.026 s, exit 0. It installed, reconfigured and removed the real AppKit monitor handles without generating input. The two logs contain 72 distinct passing names, with no duplicates, against the 81-case inventory. The remaining nine cases are four in-place overlay cases, three panel rendering cases, one material capture and the visible selection-to-petals benchmark. These and all seven installed recording scenarios require an unlocked graphical session. See `build/evidence/v04/build5/monitor-lifecycle.log`.
+
+On the locked console, the other-application `run` and `repeat` checks and the four advanced scenarios (`all`, `media`, `slides`, `settings`) each exited 77. Across the six checks, the isolated test directory contained zero new fixture or lab directories. The test tool directories were initially empty. These exits count separately from the 72 passing Release tests.
+
+The Finder film tools compiled with Swift 6 warnings as errors and a fresh Xcode UI test build. The verifier decoded the three format labels in their radial positions in existing build 4 films A (2.375 s), C (7.200 s) and E (2.378 s). It rejected the inspector movie F and a still HEIC, both with exit 1. A locked `film run` exited 77 and an unsupported subcommand exited 2. The three logs are `finder-film-{tools,controls,guard}.log` under `build/evidence/v04/build5/`. The controls validate the QA tool; the build 5 installed-film count remains zero. [Reproduce a Finder capture](FINDER_SHORTCUT.md)
 
 The new coverage includes independent PNG/JPEG pixel comparison, specific PDF page identity, transparency, OCR publishing to an isolated AppKit pasteboard, short/long PDF and batch limits, and changing the slide theme while keeping edited titles. The advanced UI driver also compiled with Xcode `build-for-testing`. Logs, the inventory, package verification and artifact hashes are local under `build/evidence/v04/build5/`. An earlier incremental run in a reused temporary build directory failed with Foundation lookup errors. Its fresh rebuild and the later independent archive both passed. [Inspector evidence](V04_ADVANCED_QA.md) · [Installed package](INSTALL_QA.md)
 

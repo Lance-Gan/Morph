@@ -40,3 +40,19 @@ After the gesture fix, the same Finder-window path independently decoded the PNG
 | Finder context menu | `scripts/test-finder-drag.sh context` | **Passed.** A right-click on the named fixture opened Finder's context menu. After 850 ms both a hittable system menu item and a Finder-owned popup at the file were present. Finder stayed frontmost and Escape dismissed the menu. A separate native computer-use check held the secondary button for 800 ms on the exact synthetic file. Finder exposed Open, Get Info, Rename and selection-specific Compress/Copy commands. Escape dismissed the menu and the file remained selected. Local evidence is in `build/evidence/v03/finder-context-menu.log` and `build/evidence/v03/finder-800ms-context.txt`. |
 
 The desktop wrapper refuses collisions, creates a uniquely named synthetic copy and checks its inode and SHA-256 before unlinking it. On successful export it decodes only the matching PNG and checks its hash again before cleanup. The UI runner locates the named icon and checks the window layer under it. A small nonactivating fixture surface under the intended petal rejects unexpected drops if the ring fails to appear. No desktop screenshots or recorder are requested by this scenario. A blocking system or application dialog fails subsequent XCTest runs through a custom interruption monitor. [Apple Show Desktop shortcuts](https://support.apple.com/en-us/102650)
+
+## Capture the v0.4 installed Finder workflow
+
+On a Mac with Xcode and an unlocked, already-authorized login, use the installed copy under review. Start with one isolated Morph process, the default three HEIC targets and the source folder as the destination. For this workspace’s build 5 installation, use the following commands. For a separate install, set `MORPH_EXPECTED_APP` to its absolute bundle path.
+
+```sh
+export MORPH_EXPECTED_APP="$(cat build/evidence/v04/build5/installed-path.txt)"
+open -g "$MORPH_EXPECTED_APP" --args --morph-ephemeral-workflow -dragDwellEnabled YES
+scripts/test-finder-drag.sh film run
+scripts/test-finder-drag.sh film dwell
+scripts/test-finder-drag.sh film cancel
+```
+
+Each `film` command builds the tracked recorder and XCTest driver from source in a fresh temporary directory. XCTest selects a generated HEIC in its own Finder window, waits for recording to start and performs the gesture. ScreenCaptureKit captures only that window and the named action panel from the tested Morph process. Audio is off. A passing Shift-drag (A) or mouse-only dwell (C) decodes a 64 × 32 PNG beside the unchanged source. Center release (E) leaves the original as the sole file. Every film requires a finalized movie and a decoded frame showing JPEG, PDF and PNG in the petal arrangement. A missing movie, failed gesture or missing ring exits nonzero. A locked login exits 77 before starting the run.
+
+The command prints the local movie’s temporary path. Review the crop, gesture, Finder focus and result before sharing any footage. To make receipt detail (D), crop the dot, strokes and expanding capsule directly from the passing A recording, preserving its timestamps. The physical Desktop has a separate `scripts/test-finder-drag.sh desktop-film` check. For offline checks, `scripts/test-finder-drag.sh build-film-tools` builds without opening a window and prints the executable path. Run that executable with `--verify-movie /path/to/clip.mp4` to verify the HEIC petals in an existing recording.

@@ -15,7 +15,8 @@ build)
     xcodebuild "${args[@]}" build-for-testing
     ;;
 run)
-    "$qa/record" --can-drive
+    scripts/test-finder-drag.sh check-session
+    [[ -x "$qa/record" ]] || { echo "Build the advanced UI test tools first." >&2; exit 2; }
     test -d "${MORPH_EXPECTED_APP:?Launch a Release with --morph-ephemeral-workflow and set MORPH_EXPECTED_APP}"
     app_pid=$(osascript -l JavaScript -e 'ObjC.import("AppKit"); const a=$.NSRunningApplication.runningApplicationsWithBundleIdentifier("app.morph.local"); if (Number(a.count) !== 1) throw Error("Expected one isolated Morph session"); a.firstObject.processIdentifier')
     args_text=$(/bin/ps -ww -p "$app_pid" -o command=)
