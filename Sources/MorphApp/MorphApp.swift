@@ -5,7 +5,10 @@ import SwiftUI
 enum MorphApp {
     @MainActor static func main() {
         let app = NSApplication.shared
-        let delegate = AppDelegate(model: PanelModel(storeURL: WorkflowStore.applicationURL))
+        // Recording and UI tests use generated selections and a wholly in-memory queue.
+        let ephemeral = CommandLine.arguments.contains("--morph-ephemeral-workflow")
+        let model = PanelModel(storeURL: ephemeral ? nil : WorkflowStore.applicationURL)
+        let delegate = AppDelegate(model: model)
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         withExtendedLifetime(delegate) { app.run() }
@@ -23,11 +26,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private(set) var window: NSWindow?
+    private let inspector = FileInspectorController()
     private lazy var overlay = InPlaceOverlay(model: model)
     private lazy var gestures = InPlaceGestureMonitor(onDrag: { [weak self] files, point in
+        self?.inspector.close()
         self?.overlay.show(files, at: point, trigger: .drag)
     }, onEnd: { [weak self] in self?.overlay.dragEnded() })
     private lazy var shortcut = FinderOverlayShortcut(onSelection: { [weak self] files, point in
+        self?.inspector.close()
         self?.overlay.show(files, at: point, trigger: .shortcut)
     }, onFailure: { [weak self] reason, point in self?.overlay.notice(reason, at: point) })
 
@@ -67,6 +73,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         gestures.onRightHoldObserved = { _ in
             UserDefaults.standard.set(Date.now.timeIntervalSince1970, forKey: "observedRightHoldAt")
         }
+        overlay.onAdvanced = { [weak self] urls, point in
+            guard let self else { return }
+            inspector.show(model: model, inputs: urls, at: point) { [weak self] id in self?.overlay.observeExport(id: id, at: point) }
+        }
         overlay.destinationActivity = { [weak self] in self?.gestures.noteDestinationActivity() }
         gestures.start()
         shortcut.start()
@@ -77,6 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @objc private func applyGesturePreferences() {
         let defaults = UserDefaults.standard
         gestures.observesDrag = !defaults.bool(forKey: "disableDragRing")
+        gestures.dragDwellEnabled = defaults.bool(forKey: "dragDwellEnabled")
+        shortcut.setChord(FinderRingChord(rawValue: defaults.string(forKey: "finderRingChord") ?? "") ?? .controlCommandM)
         gestures.observesRightClick = defaults.bool(forKey: "observeRightHold")
         gestures.dragModifier = defaults.string(forKey: "dragRingModifier") == "Option" ? .option : .shift
     }
@@ -101,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 for _ in 0..<20 where !finder.isActive && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(15)) }
             }
             guard !Task.isCancelled, finder.isActive else { return }
+            inspector.close()
             overlay.show(urls, at: point, trigger: .shortcut)
         }
     }
@@ -154,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !terminating {
             terminating = true
+            inspector.close()
             gestures.stop()
             shortcut.stop()
             overlay.dismiss()

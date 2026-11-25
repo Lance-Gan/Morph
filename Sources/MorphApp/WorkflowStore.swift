@@ -17,8 +17,10 @@ struct WorkflowJob: Identifiable, Codable {
     let directory: URL?
     let jpegQuality: Double
     let options: ContentOptions
+    var media: MediaRecipe?
+    var outputCount: Int { media?.outputCount(for: inputs) ?? inputs.count }
     var status: JobStatus = .queued
-    // One output for each item in the successfully published prefix.
+    // Published outputs form a prefix of the recipe’s output plan.
     var outputs: [URL] = []
     var message = ""
     var finished: Date?
@@ -31,6 +33,11 @@ struct ConversionPreset: Identifiable, Codable {
     let directory: URL?
     let jpegQuality: Double
     let options: ContentOptions
+    var media: MediaRecipe?
+}
+
+enum RingScope: String, CaseIterable, Codable {
+    case images = "Images", pdfs = "PDFs", documents = "Documents", mixed = "Mixed files"
 }
 
 struct WorkflowStore: Codable {
@@ -38,6 +45,7 @@ struct WorkflowStore: Codable {
     var paused = false
     var favorites: [OutputFormat] = []
     var presets: [ConversionPreset] = []
+    var ringPins: [String: [UUID]]?
     var directory: URL?
     var jpegQuality = 0.9
     var contentOptions = ContentOptions()

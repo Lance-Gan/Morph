@@ -8,15 +8,25 @@ Morph converts local files from a ring beside the pointer. It runs in the menu b
 2. In Finder, start dragging a photo such as `Coast.heic` and hold **Shift**. When the format ring appears, move onto **PNG** and release the mouse. You can let go of Shift as soon as the ring appears. Releasing over the center selects no format.
 3. Look for `Coast.png` in the source folder, or in your configured destination. If that name exists, Morph uses `Coast (2).png` or the next available number. For a batch, select the files together and drag the selection. The ring offers the formats they have in common.
 
-![Native format ring on a patterned test background, with the selected file in the center](docs/evidence/v03/in-place/ring-terrain.png)
-
-See the action on a Mac in the [Finder Shift-drag to PNG recording](docs/evidence/v03/finder/shift-drag-to-png.mp4) and the [Finder keyboard selection to JPEG recording](docs/evidence/v03/finder/selection-to-jpeg.mp4). Both use generated test files.
+The glass check draws after the output has been verified and saved. The receipt then expands with the output name. Hover over its actions to reveal, open or copy the result.
 
 **Use the keyboard.** Select a file in Finder, leave the pointer near it and press **⇧⌘M** (Shift–Command–M). You can also choose **Finder → Services → Show Morph Ring**. Click a format, press its displayed number, or use the arrow keys and Return. Esc dismisses the ring. If the shortcut is unavailable, check the assignment shown in Finder's Services menu.
 
 **Optional Finder shortcut.** With Morph running and Finder in front, **⌃⌘M** (Control–Command–M) asks Finder for its selection. macOS may ask for **Automation → Morph → Finder** permission. If you prefer to leave that permission off, use Shift-drag or **Show Morph Ring**. Dragging uses the files supplied by the source app, and Services receives the files Finder passes directly. Both routes work independently of the optional permission. [Finder shortcuts and troubleshooting](docs/FINDER_SHORTCUT.md)
 
 You can try the same drag with a file on the Finder desktop or in an external app that supplies local file URLs. The source app must stay in front. A dragged web link, text selection or promised export does not supply local files. **Activity → Options → Finder file ring** lets you choose Shift or Option, turn the gesture off, or enable **Open Morph at login**. [Drag behavior and secondary-click experiment](docs/IN_PLACE_GESTURES.md)
+
+## Use the ring for more than one-step conversion
+
+Choose **Advanced** on the ring, drop the file directly onto **Advanced**, or press **,** in the keyboard ring. The file inspector opens beside the selection. These examples use its English controls.
+
+* **Make a two-page handout.** Select two images, invoke the ring, choose **Advanced → Combine PDF**, and arrange the pages using the handles or arrows. Choose original size, A4 or US Letter, type an output name and select **Export**. Each input contributes a page. Combining existing PDFs preserves their original page sizes.
+* **Export selected PDF pages.** Open **Advanced → Export pages** on a five-page PDF. Enter `4, 1–2` and choose PNG. Morph writes three numbered images for pages 4, 1 and 2. **Extract PDF** puts the same ordered selection in one PDF. Leaving the range blank selects all pages.
+* **Prepare client photos.** Open **Convert images**, select JPEG, set the longest edge to 1600 pixels and quality to 85%. Select **Preview result** to inspect actual encoded pixels and size. Choose an output folder. Under **Save as a ring preset**, enter **Client JPEG** and select **Save and pin**. The next compatible image ring offers the preset. Options lets you change its order and remove the pin.
+* **Copy a scan.** Choose **Advanced → Copy text → Copy recognized text**. Wait for **Text copied**, then paste into a text editor. Recognition uses Vision on your Mac.
+* **Create a presentation.** On a PDF or DOCX, choose **Advanced → Create slides**. **Faithful** reflows content into editable elements. **Presentation** selects source passages for a slide limit, audience and purpose. Inspect the outline and adjust a title for a single document. **Visual Copy** captures each PDF page as one slide image. Choose **Export PowerPoint** to save a new deck.
+
+**Mouse-only use.** Enable **Open after a pause during a file drag** in **Activity → Options**. Start a file drag, move away from its initial position and hold the pointer still briefly. Drop on the desired action. The center cancels. The secondary-button experiment leaves Finder's normal context menu available.
 
 ## Use the workbench or try a sample
 
@@ -36,12 +46,10 @@ For your own selection, Control-click one or more files in Finder and choose **C
 | JPEG | PNG, PDF |
 | Still HEIC | JPEG, PNG, PDF |
 | Single-page PDF with copying allowed | PNG, JPEG. Eligible documents also offer Markdown, editable PowerPoint and OPML. |
-| Multi-page PDF with copying allowed | Markdown, editable PowerPoint, OPML. Vision reads text on scanned pages. |
+| Multi-page PDF with copying allowed | Markdown, editable PowerPoint, OPML. Advanced also offers per-page PNG, JPEG, PDF and selected-page PDF. |
 | Word document (.docx) | Markdown, editable PowerPoint, OPML |
 
-Morph checks the file contents. For a batch, it offers targets supported by every input and creates an individual output for each. An image becomes a single-page PDF. PDF-to-image renders the page at 144 dpi. Transparent areas become white in JPEG. Each output is verified before it appears at its final name. Name collisions receive a numbered filename.
-
-For a presentation, choose **Slides**, review **Document outline**, select **Studio** or **Paper** and the text density, then click **Export slides**. A batch previews its first document and applies the settings to each presentation. Text and supported tables become editable PowerPoint objects. Supported Word bar and line charts carry their data into the deck. Document structure is recomposed, so review complex page layouts and OCR text before sharing. [Content formats, limits and examples](docs/CONTENT_CONVERSION.md) · [Raster conversion details](docs/CONVERSION_MATRIX.md) · [Example editable chart](docs/evidence/v3/editable-chart.png)
+The quick formats above are intersected across the selected files. **Advanced** adds resizing, quality control, page selection, per-page export, merging and OCR for eligible sources. JPEG flattens transparency to white. Each export uses a temporary file and verifies its contents before publishing a new name. [Conversion matrix](docs/CONVERSION_MATRIX.md) · [Document fidelity and limitations](docs/CONTENT_CONVERSION.md)
 
 ## Destinations, activity and recovery
 
@@ -72,7 +80,7 @@ To change the in-place Services shortcut, open **System Settings → Keyboard �
 
 ## Install or build
 
-**Morph 0.3.0** targets macOS 14 or later. macOS 26 uses native Liquid Glass. Earlier supported versions use system materials. The packaging script checks both Apple Silicon and Intel executable slices. Find the hardware and operating systems exercised in the [test report](docs/TESTING.md).
+**Morph 0.4.0** targets macOS 14 or later. macOS 26 uses native Liquid Glass. Earlier supported versions use system materials. The packaging script checks both Apple Silicon and Intel executable slices. Find the hardware and operating systems exercised in the [test report](docs/TESTING.md).
 
 **From a development disk image.** Open the development DMG for your version, drag **Morph** to **Applications**, eject the image, and open your installed copy. Quit an older running copy before replacing it. The package uses local ad-hoc signing. Developer ID signing and Apple notarization are reserved for a future distribution build. If Gatekeeper blocks a transferred build, build the app on the target Mac using the steps below.
 
@@ -89,7 +97,7 @@ You can also open `Morph.xcodeproj`, choose the **Morph** scheme and **My Mac**,
 ./scripts/package.sh
 ```
 
-Packaging creates the universal Release app, `build/Morph-dev.zip` and `build/Morph-0.3.0-macOS-dev.dmg`. The script checks the signature, executable slices and disk image, then prints the image’s SHA-256 checksum. Building, testing and installing locally require no Apple Developer Program membership. The app uses Apple frameworks and system compression. Conversion incurs no service fees and requires no cloud account. [Costs and dependencies](docs/COST_AND_DEPENDENCIES.md)
+Packaging creates the universal Release app, `build/Morph-dev.zip` and `build/Morph-0.4.0-macOS-dev.dmg`. The script checks the signature, executable slices and disk image, then prints the image’s SHA-256 checksum. Building, testing and installing locally require no Apple Developer Program membership. The app uses Apple frameworks and system compression. Conversion incurs no service fees and requires no cloud account. [Costs and dependencies](docs/COST_AND_DEPENDENCIES.md)
 
 **Uninstall.** If you enabled **Open Morph at login**, switch it off in Options. Choose **Morph → Quit Morph** and move the installed `Morph.app` to the Trash. To also remove presets, queue and history, use Finder’s **Go → Go to Folder…**, enter `~/Library/Application Support/Morph/`, and move that Morph folder to the Trash. To clear the app’s gesture preferences, run `defaults delete app.morph.local` in Terminal while Morph is closed. Converted documents and source files live in their respective folders.
 
@@ -100,6 +108,8 @@ Run the suite in a logged-in Mac desktop session. The display assertion lasts fo
 ```sh
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 MORPH_PANEL_CAPTURE_DIR="$PWD/build/UIQA/captures" \
+MORPH_CONTENT_CAPTURE_DIR="$PWD/build/UIQA/content" \
+MORPH_INPLACE_CAPTURE_DIR="$PWD/build/UIQA/ring" \
 MORPH_RUN_BENCHMARKS=1 \
 caffeinate -du xcrun swift test
 ```

@@ -1,5 +1,6 @@
 import CoreText
 import Foundation
+import NaturalLanguage
 
 private enum SlideContent {
     case text([String])
@@ -16,6 +17,9 @@ private struct Slide {
 /// All coordinates are expressed in points here and converted to EMUs at the boundary.
 struct EditablePresentation {
     private let slides: [Slide]
+    private let isVisualCopy: Bool
+    private let canvas: CGSize
+    var titles: [String] { slides.map { $0.title.replacingOccurrences(of: "\n", with: " ") } }
     private let style: SlideStyle
     private var ink: String { style == .studio ? "F0F4F3" : "182D32" }
     private var paper: String { style == .studio ? "153A40" : "F9F7EF" }
@@ -29,9 +33,14 @@ struct EditablePresentation {
 
     init(_ document: ContentDocument, options: ContentOptions) throws {
         style = options.style
+        isVisualCopy = false
+        canvas = CGSize(width: 960, height: 540)
         var planned = [Slide]()
         let maxLines = options.density == .concise ? 6 : 10
-        for section in document.sections {
+        let sections = options.mode == .presentation
+            ? Self.briefingSections(document, options: options)
+            : document.slideSections
+        for section in sections {
             try Task.checkCancellation()
             let titleLines = Self.lines(section.title, width: 816, size: 31)
             let title = titleLines.count <= 2 ? titleLines.joined(separator: "\n") : titleLines[0] + "…"
@@ -49,6 +58,8 @@ struct EditablePresentation {
             for block in section.blocks {
                 try Task.checkCancellation()
                 switch block {
+                case let .heading(name):
+                    pending += Self.lines(name, width: 810, size: 20)
                 case let .text(text):
                     pending += Self.lines(text, width: 810, size: 20)
                 case let .table(rows):
@@ -86,7 +97,125 @@ struct EditablePresentation {
             guard planned.count <= 512 else { throw ContentError.limit }
         }
         guard !planned.isEmpty else { throw ContentError.noText }
-        slides = planned
+        if options.mode == .presentation {
+            planned = Self.briefing(planned, options: options)
+        }
+        slides = try Self.applyingTitles(options.editedTitles, to: planned)
+    }
+
+    init(pageImages: [ContentPicture], options: ContentOptions) throws {
+        style = .paper
+        isVisualCopy = true
+        guard let first = pageImages.first else { throw ContentError.noText }
+        // Presentations have one shared page size. Match the first PDF page and
+        // aspect-fit subsequent pages, including documents with mixed orientations.
+        let aspect = min(12, max(1.0 / 12, Double(first.width) / Double(first.height)))
+        canvas = CGSize(width: min(960, 960 * aspect), height: min(960, 960 / aspect))
+        slides = try Self.applyingTitles(options.editedTitles, to: pageImages.map {
+            Slide(title: $0.label, content: .picture($0))
+        })
+    }
+
+    private static func applyingTitles(_ titles: [String], to planned: [Slide]) throws -> [Slide] {
+        guard !titles.isEmpty else { return planned }
+        guard titles.count == planned.count else { throw ContentError.staleOutline }
+        return try zip(planned, titles).map { slide, title in
+            if title == slide.title.replacingOccurrences(of: "\n", with: " ") { return slide }
+            let lines = Self.lines(title, width: 816, size: 31)
+            guard !lines.isEmpty, lines.count <= 2 else { throw ContentError.staleOutline }
+            return Slide(title: lines.joined(separator: "\n"), content: slide.content)
+        }
+    }
+
+    // A briefing quotes complete source sentences. The faithful path retains the
+    // surrounding material, including source metadata, notes and bibliography.
+    private static func briefingSections(_ document: ContentDocument, options: ContentOptions) -> [ContentSection] {
+        let sections = document.slideSections
+        var result = [ContentSection]()
+        var topic = document.title
+        for section in sections {
+            let heading = section.title.lowercased()
+            if heading.hasPrefix("references") || ["bibliography", "acknowledgements"].contains(heading) { continue }
+            if !section.title.hasPrefix("Page ") { topic = section.title }
+            var prose = [String](), evidence = [ContentBlock]()
+            for block in section.blocks {
+                switch block {
+                case let .text(text):
+                    // Running citations, author metadata, links and figure legends
+                    // can dominate a paper's first or last page after extraction.
+                    let lower = text.lowercased()
+                    let frontMatter = ["affiliation", "department of ", "corresponding author", "editor:", "reviewers:", "submitted:", "published:", "creativecommons.org", "creative commons", "doi:", "journal of open source software", "license authors of papers"]
+                    if frontMatter.contains(where: { lower.contains($0) }) || text.components(separatedBy: "•").count >= 3 { continue }
+                    if ["figure ", "fig. ", "table "].contains(where: lower.hasPrefix) { continue }
+                    prose.append(text)
+                case let .picture(picture):
+                    if !picture.label.contains(" · Page ") { evidence.append(block) }
+                case .table, .chart: evidence.append(block)
+                case .heading: break
+                }
+            }
+            let text = prose.joined(separator: " ")
+            let tokenizer = NLTokenizer(unit: .sentence)
+            tokenizer.string = text
+            var seen = Set<String>()
+            var excerpts = [(position: Int, text: String, score: Int)]()
+            tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+                let sentence = String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
+                let opening = sentence.filter { $0 == "(" }.count
+                let closing = sentence.filter { $0 == ")" }.count
+                guard opening == closing, sentence.first?.isLowercase != true,
+                      let last = sentence.last, ".!?。！？”’\"".contains(last) else { return true }
+                guard sentence.count >= 18, sentence.count <= 520, sentence.filter(\.isLetter).count > 12,
+                      seen.insert(sentence).inserted else { return true }
+                let score = (options.audience == .technical && sentence.contains(where: \.isNumber) ? 2 : 0)
+                    + (sentence.count >= 45 && sentence.count <= 215 ? 2 : 0)
+                    + (excerpts.isEmpty ? 2 : 0)
+                excerpts.append((excerpts.count, sentence, score))
+                return true
+            }
+            let best = excerpts.sorted { $0.score == $1.score ? $0.position < $1.position : $0.score > $1.score }
+            let limit = options.density == .concise ? 5 : 8
+            var selected = [(position: Int, text: String, score: Int)](), used = 0
+            for excerpt in best {
+                let cost = lines(excerpt.text, width: 810, size: 20).count
+                if used + cost <= limit {
+                    selected.append(excerpt)
+                    used += cost
+                }
+            }
+            let body = selected.sorted { $0.position < $1.position }.map { ContentBlock.text($0.text) }
+            if !body.isEmpty { result.append(ContentSection(title: topic, blocks: body)) }
+            for block in evidence {
+                let title: String
+                if case let .picture(picture) = block, let period = picture.label.firstIndex(of: ".") {
+                    title = String(picture.label[...period])
+                } else { title = topic }
+                result.append(ContentSection(title: title, blocks: [block]))
+            }
+        }
+        // Terse documents can consist entirely of labels or a multilingual fragment.
+        return result.isEmpty ? sections : result
+    }
+
+    // Sample consecutive spans of the reflowed source. Within each span prefer an
+    // evidence object for a review and explanatory prose for a general briefing.
+    private static func briefing(_ source: [Slide], options: ContentOptions) -> [Slide] {
+        let count = min(source.count, min(60, max(1, options.targetSlides)))
+        return (0..<count).map { index in
+            let span = source[(index * source.count / count)..<((index + 1) * source.count / count)]
+            let evidence = options.purpose == .evidenceReview
+            func priority(_ slide: Slide) -> Int {
+                switch slide.content {
+                case .chart, .table: return evidence ? 4 : (options.audience == .technical ? 3 : 1)
+                case .picture: return evidence ? 4 : 1
+                case let .text(lines):
+                    if lines.isEmpty { return 0 }
+                    return options.audience == .technical && lines.contains(where: { $0.contains(where: \.isNumber) }) ? 3 : 2
+                }
+            }
+            let chosen = span.dropFirst().reduce(span[span.startIndex]) { priority($1) > priority($0) ? $1 : $0 }
+            return chosen
+        }
     }
 
     private static func lines(_ value: String, width: Double, size: CGFloat) -> [String] {
@@ -153,10 +282,16 @@ struct EditablePresentation {
             <p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="3" name="Editable chart"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="889000" y="1676400"/><a:ext cx="10414000" cy="4191000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId2"/></a:graphicData></a:graphic></p:graphicFrame>
             """
         case let .picture(image):
-            let factor = min(820 / Double(image.width), 304 / Double(image.height))
+            let frame = isVisualCopy ? CGRect(origin: .zero, size: canvas) : CGRect(x: 70, y: 140, width: 820, height: 304)
+            let factor = min(Double(frame.width) / Double(image.width), Double(frame.height) / Double(image.height))
             let w = Double(image.width) * factor, h = Double(image.height) * factor
             content = """
-            <p:pic><p:nvPicPr><p:cNvPr id="3" name="Figure" descr="\(xmlText(image.label))"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>\(rect((960-w)/2, 140+(304-h)/2, w, h))<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>
+            <p:pic><p:nvPicPr><p:cNvPr id="3" name="Figure" descr="\(xmlText(image.label))"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>\(rect(Double(frame.midX)-w/2, Double(frame.midY)-h/2, w, h))<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>
+            """
+        }
+        if isVisualCopy {
+            return """
+            <p:sld \(ns)><p:cSld name="\(xmlText(slide.title))"><p:bg><p:bgPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree>\(group)\(content)</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>
             """
         }
         let footer = shape(4, "Slide number", frame: rect(70, 484, 820, 22), paragraphs(["\(number)  /  \(slides.count)"], size: 13, color: accent))
@@ -184,7 +319,7 @@ struct EditablePresentation {
         ]
         let numbers = Array(1...slides.count)
         let slideIDs = numbers.map { "<p:sldId id=\"\(255+$0)\" r:id=\"rId\($0+1)\"/>" }.joined()
-        xml["ppt/presentation.xml"] = "<p:presentation \(ns)><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>\(slideIDs)</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"
+        xml["ppt/presentation.xml"] = "<p:presentation \(ns)><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>\(slideIDs)</p:sldIdLst><p:sldSz cx=\"\(emu(canvas.width))\" cy=\"\(emu(canvas.height))\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"
         xml["ppt/_rels/presentation.xml.rels"] = rels([("slideMaster", "slideMasters/slideMaster1.xml")] + numbers.map { ("slide", "slides/slide\($0).xml") })
         var parts = [String: Data]()
         var chartTypes = ""
@@ -233,7 +368,7 @@ struct EditablePresentation {
             try Task.checkCancellation()
             let page = try officeXML(package.part("ppt/slides/slide\(i).xml"))
             guard page.rootElement()?.localName == "sld",
-                  try !page.nodes(forXPath: "//*[local-name()='sp']//*[local-name()='t']").isEmpty else { throw ContentError.verification }
+                  try !page.nodes(forXPath: isVisualCopy ? "//*[local-name()='pic']" : "//*[local-name()='sp']//*[local-name()='t']").isEmpty else { throw ContentError.verification }
             if case .table = slides[i-1].content {
                 guard try !page.nodes(forXPath: "//*[local-name()='graphicData' and @uri='http://schemas.openxmlformats.org/drawingml/2006/table']/*[local-name()='tbl']").isEmpty else { throw ContentError.verification }
             }

@@ -16,11 +16,15 @@ struct WorkflowView: View {
     @ObservedObject var model: PanelModel
     @Environment(\.dismiss) private var dismiss
     @State private var section: WorkflowSection
+    @State private var ringScope = RingScope.images
     @State private var presetName = ""
     @State private var presetFormat = OutputFormat.jpeg
     @State private var expandedJob: UUID?
     @AppStorage("disableDragRing") private var disableDragRing = false
     @AppStorage("dragRingModifier") private var dragRingModifier = "Shift"
+    @AppStorage("dragDwellEnabled") private var dragDwellEnabled = false
+    @AppStorage("showRingHints") private var showRingHints = true
+    @AppStorage("finderRingChord") private var finderRingChord = FinderRingChord.controlCommandM.rawValue
     @AppStorage("observeRightHold") private var observeRightHold = false
     @AppStorage("observedRightHoldAt") private var observedRightHoldAt = 0.0
     @State private var loginStatus = SMAppService.mainApp.status
@@ -86,10 +90,10 @@ struct WorkflowView: View {
                         }
                         .buttonStyle(.plain).font(.headline)
                         Spacer()
-                        Text(job.format.workflowTitle).font(.caption.weight(.medium))
+                        Text(job.media?.displayName ?? job.format.workflowTitle).font(.caption.weight(.medium))
                     }
                     HStack {
-                        Text("\(job.status.rawValue.capitalized) · \(job.outputs.count) of \(job.inputs.count) saved")
+                        Text("\(job.status.rawValue.capitalized) · \(job.outputs.count) of \(job.outputCount) saved")
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         if job.status.canRetry {
@@ -131,6 +135,13 @@ struct WorkflowView: View {
             }.disabled(disableDragRing)
             Text("Drag a file, press the modifier, then drop on a format. With files selected in Finder, press ⇧⌘M.")
                 .font(.callout).foregroundStyle(.secondary)
+            Toggle("Open after a pause during a file drag", isOn: $dragDwellEnabled)
+                .disabled(disableDragRing)
+                .help("Drag at least 18 points, then hold still briefly. Release on a format to convert.")
+            Toggle("Show pointer hints", isOn: $showRingHints)
+            Picker("Finder selection shortcut", selection: $finderRingChord) {
+                ForEach(FinderRingChord.allCases, id: \.self) { chord in Text(chord.rawValue).tag(chord.rawValue) }
+            }
             Toggle("Open Morph at login", isOn: Binding(get: { loginStatus == .enabled || loginStatus == .requiresApproval }, set: { enabled in
                 do {
                     if enabled { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -197,6 +208,21 @@ struct WorkflowView: View {
                     presetName = ""
                 }.disabled(presetName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            Picker("Customize ring for", selection: $ringScope) {
+                ForEach(RingScope.allCases, id: \.self) { scope in Text(scope.rawValue).tag(scope) }
+            }
+            let pinned = model.pinnedPresets(for: ringScope)
+            ForEach(Array(pinned.enumerated()), id: \.element.id) { position, preset in
+                HStack {
+                    Text("\(position + 1). \(preset.name)")
+                    Spacer()
+                    Button { model.movePin(preset.id, in: ringScope, by: -1) } label: { Image(systemName: "arrow.up") }
+                        .accessibilityLabel("Move \(preset.name) earlier").disabled(position == 0)
+                    Button { model.movePin(preset.id, in: ringScope, by: 1) } label: { Image(systemName: "arrow.down") }
+                        .accessibilityLabel("Move \(preset.name) later").disabled(position == pinned.count - 1)
+                    Button("Unpin") { model.unpin(preset.id, from: ringScope) }
+                }
+            }
             ForEach(model.presets) { preset in
                 HStack {
                     VStack(alignment: .leading) {
@@ -205,6 +231,10 @@ struct WorkflowView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    if !pinned.contains(where: { $0.id == preset.id }) && (preset.media == nil || ringScope == .images) {
+                        Button("Pin") { model.pin(preset, to: ringScope) }
+                            .accessibilityLabel("Pin \(preset.name) to \(ringScope.rawValue)")
+                    }
                     Button("Run") { model.apply(preset); dismiss() }
                         .disabled(model.phase != .ready || !model.formats.contains(preset.format))
                         .accessibilityLabel("Run \(preset.name)")

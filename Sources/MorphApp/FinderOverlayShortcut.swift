@@ -1,6 +1,12 @@
 import AppKit
 import Carbon
 
+enum FinderRingChord: String, CaseIterable {
+    case controlCommandM = "⌃⌘M", controlOptionM = "⌃⌥M", controlCommandR = "⌃⌘R"
+    var key: UInt32 { UInt32(self == .controlCommandR ? kVK_ANSI_R : kVK_ANSI_M) }
+    var modifiers: UInt32 { UInt32(controlKey | (self == .controlOptionM ? optionKey : cmdKey)) }
+}
+
 /// Reserve a single chord only while Finder owns the keyboard. Selection is read on explicit invocation.
 @MainActor
 final class FinderOverlayShortcut {
@@ -13,6 +19,15 @@ final class FinderOverlayShortcut {
     private var readTask: Task<[URL], Error>?
     private var generation = 0
     private var reportedConflict = false
+    private var chord = FinderRingChord.controlCommandM
+
+    func setChord(_ next: FinderRingChord) {
+        guard chord != next else { return }
+        setFinderActive(false)
+        chord = next
+        reportedConflict = false
+        if eventHandler != nil { setFinderActive(frontmostFinder != nil) }
+    }
 
     init(onSelection: @escaping ([URL], CGPoint) -> Void, onFailure: @escaping (String, CGPoint) -> Void) {
         self.onSelection = onSelection
@@ -72,12 +87,12 @@ final class FinderOverlayShortcut {
             return
         }
         guard hotKey == nil else { return }
-        let result = RegisterEventHotKey(UInt32(kVK_ANSI_M), UInt32(controlKey | cmdKey),
+        let result = RegisterEventHotKey(chord.key, chord.modifiers,
                                          EventHotKeyID(signature: Self.signature, id: 1),
                                          GetApplicationEventTarget(), UInt32(kEventHotKeyExclusive), &hotKey)
         if result != noErr, !reportedConflict {
             reportedConflict = true
-            onFailure("Control–Command–M is unavailable. Use Finder › Services › Show Morph Ring.", NSEvent.mouseLocation)
+            onFailure("\(chord.rawValue) is unavailable. Use Finder › Services › Show Morph Ring.", NSEvent.mouseLocation)
         }
     }
 
@@ -108,7 +123,7 @@ enum FinderSelectionReader {
         case empty, selection, permission, timeout
         var errorDescription: String? {
             switch self {
-            case .empty: "Select a file in Finder, then press Control–Command–M."
+            case .empty: "Select a file in Finder, then use the ring shortcut."
             case .selection: "Finder could not share this selection. Use Finder › Services › Show Morph Ring."
             case .permission: "Allow Finder under Privacy & Security › Automation, or use Finder › Services › Show Morph Ring."
             case .timeout: "Finder took too long to reply. Try again or use Finder › Services › Show Morph Ring."

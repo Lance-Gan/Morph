@@ -19,6 +19,7 @@ public enum LocalFileIO {
         guard info.st_size <= limit else { throw ConversionError.size }
         guard info.st_size > 0 else { throw ConversionError.damaged }
         var data = Data()
+        data.reserveCapacity(Int(info.st_size))
         while let chunk = try handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
             try Task.checkCancellation()
             guard data.count + chunk.count <= limit else { throw ConversionError.size }
@@ -28,7 +29,7 @@ public enum LocalFileIO {
     }
 
     /// Staging shares the destination volume. Writers must reopen and validate before returning.
-    public static func publish(input: URL, directory destination: URL? = nil, fileExtension: String,
+    public static func publish(input: URL, directory destination: URL? = nil, fileExtension: String, baseName: String? = nil,
                                writeAndValidate: (URL) throws -> Void) throws -> URL {
         try Task.checkCancellation()
         let directory = destination ?? input.deletingLastPathComponent()
@@ -36,6 +37,10 @@ public enum LocalFileIO {
               fileExtension.utf8.count <= 16, fileExtension.utf8.allSatisfy({ (97...122).contains($0) || (48...57).contains($0) }),
               !directory.path.contains("\0"), directory.host.map({ $0.isEmpty || $0 == "localhost" }) ?? true
         else { throw ConversionError.delivery(EINVAL) }
+        let base = baseName ?? input.deletingPathExtension().lastPathComponent
+        guard !base.isEmpty, !base.contains("/"), !base.contains("\0"), base != ".", base != ".." else {
+            throw ConversionError.delivery(EINVAL)
+        }
         var folder = stat()
         guard lstat(directory.path, &folder) == 0, folder.st_mode & S_IFMT == S_IFDIR else {
             throw ConversionError.delivery(ENOTDIR)
@@ -48,7 +53,6 @@ public enum LocalFileIO {
         let staged = scratch.appendingPathComponent("render." + fileExtension)
         try writeAndValidate(staged)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: staged.path)
-        let base = input.deletingPathExtension().lastPathComponent
         for index in 1...10_000 {
             try Task.checkCancellation()
             let suffix = (index == 1 ? "" : " (\(index))") + "." + fileExtension

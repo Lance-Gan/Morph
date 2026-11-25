@@ -138,6 +138,81 @@ final class ContentTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.appendingPathComponent("Blank.md").path))
     }
 
+    func testMixedScanWithSelectableFolioReadsBodyAndKeepsFolioOnce() throws {
+        let url = folder.appendingPathComponent("Mixed scan.pdf")
+        var bounds = CGRect(x: 0, y: 0, width: 600, height: 500)
+        let page = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &bounds, nil))
+        page.beginPDFPage(nil)
+        let image = try bitmap(width: 1200, height: 1000)
+        image.scaleBy(x: 2, y: 2)
+        plate(image, index: 0)
+        page.draw(try XCTUnwrap(image.makeImage()), in: bounds)
+        text("Folio 37", at: CGPoint(x: 240, y: 25), size: 14, in: page)
+        page.endPDFPage()
+        page.closePDF()
+        let native = PDFDocument(url: url)?.page(at: 0)?.string ?? ""
+        XCTAssertEqual(native.trimmingCharacters(in: .whitespacesAndNewlines), "Folio 37")
+        let original = try Data(contentsOf: url)
+        let exported = try String(contentsOf: engine.convert(url, to: .markdown), encoding: .utf8)
+        XCTAssertTrue(exported.localizedCaseInsensitiveContains("Field observations"))
+        XCTAssertTrue(exported.localizedCaseInsensitiveContains("18 percent"))
+        XCTAssertEqual(exported.components(separatedBy: "Folio 37").count, 2, exported)
+        XCTAssertFalse(exported.contains("data:image"))
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
+
+    func testTwoColumnBodyReadsDownEachColumnAndRejectsCitationAsHeading() throws {
+        let url = folder.appendingPathComponent("Column sample.pdf")
+        var bounds = CGRect(x: 0, y: 0, width: 600, height: 500)
+        let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &bounds, nil))
+        context.beginPDFPage(nil)
+        for (row, terms) in [["Cedar", "Quartz"], ["Alder", "Opal"], ["Elm", "Ruby"]].enumerated() {
+            let y = 400 - 32 * row
+            text(terms[0], at: CGPoint(x: 70, y: y), size: 15, in: context)
+            text(terms[1], at: CGPoint(x: 340, y: y), size: 15, in: context)
+        }
+        context.endPDFPage()
+        context.beginPDFPage(nil)
+        text("3327189", at: CGPoint(x: 60, y: 400), size: 16, in: context)
+        text("Source publication entry", at: CGPoint(x: 60, y: 360), size: 16, in: context)
+        context.endPDFPage()
+        context.closePDF()
+        let result = try String(contentsOf: engine.convert(url, to: .markdown), encoding: .utf8)
+        let offsets = try ["Cedar", "Alder", "Elm", "Quartz", "Opal", "Ruby"].map { term in
+            try XCTUnwrap(result.range(of: term)).lowerBound
+        }
+        XCTAssertEqual(offsets, offsets.sorted(), result)
+        XCTAssertEqual(try engine.outline(for: url).last, "Page 2")
+    }
+
+    func testPlannedAndVisualDecksFollowReviewedOutlineAndKeepLegacyOptions() throws {
+        let pdf = try makePDF(scanned: false)
+        let docx = try makeWord()
+        XCTAssertEqual(try engine.presentationModes(for: docx), [.faithful, .presentation])
+        XCTAssertEqual(try engine.presentationModes(for: pdf), [.faithful, .presentation, .visualCopy])
+        let old = try JSONDecoder().decode(ContentOptions.self, from: Data(#"{"style":"paper","density":"concise"}"#.utf8))
+        XCTAssertEqual(old.mode, .faithful)
+        var options = ContentOptions(mode: .presentation, audience: .technical, purpose: .evidenceReview, targetSlides: 2)
+        var titles = try engine.slideOutline(for: docx, options: options)
+        XCTAssertEqual(titles.count, 2)
+        titles[0] = "Coastal evidence"
+        options.editedTitles = titles
+        let planned = try OfficePackage(Data(contentsOf: engine.convert(docx, to: .pptx, options: options)))
+        let slide = try officeXML(planned.part("ppt/slides/slide1.xml"))
+        XCTAssertTrue(try slide.nodes(forXPath: "//*[local-name()='t']").contains { $0.stringValue == "Coastal evidence" })
+        options.editedTitles.append("Stale edit")
+        XCTAssertThrowsError(try engine.convert(docx, to: .pptx, options: options))
+        let visual = ContentOptions(mode: .visualCopy)
+        XCTAssertThrowsError(try engine.convert(docx, to: .pptx, options: visual))
+        let copy = try OfficePackage(Data(contentsOf: engine.convert(pdf, to: .pptx, options: visual)))
+        XCTAssertEqual(try engine.slideOutline(for: pdf, options: visual), ["Page 1", "Page 2", "Page 3"])
+        for page in 1...3 {
+            let xml = try officeXML(copy.part("ppt/slides/slide\(page).xml"))
+            XCTAssertEqual(try xml.nodes(forXPath: "//*[local-name()='pic']").count, 1)
+            XCTAssertTrue(try xml.nodes(forXPath: "//*[local-name()='t']").isEmpty)
+        }
+    }
+
     private func text(_ string: String, at point: CGPoint, size: CGFloat, in context: CGContext) {
         let font = CTFontCreateWithName("Helvetica" as CFString, size, nil)
         let attributes = [NSAttributedString.Key(kCTFontAttributeName as String): font]

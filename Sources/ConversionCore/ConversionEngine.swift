@@ -70,35 +70,34 @@ public struct ConversionEngine: FileConverting {
     public func convert(_ input: URL, to format: OutputFormat, directory: URL?, jpegQuality: Double = 0.9) throws -> URL {
         guard jpegQuality.isFinite, (0...1).contains(jpegQuality) else { throw ConversionError.encoding }
         let source = try source(for: input)
-        guard source.targets.contains(format) else { throw ConversionError.unsupported }
+        guard source.targets.contains(format), let encoding = MediaEncoding(rawValue: format.rawValue) else { throw ConversionError.unsupported }
         try Task.checkCancellation()
         let image = try source.pixels()
         try Task.checkCancellation()
         return try LocalFileIO.publish(input: input, directory: directory, fileExtension: format.pathExtension) { staged in
-            try Self.encode(image, as: format, into: staged, jpegQuality: jpegQuality)
+            try Self.encode(image, as: encoding, into: staged, jpegQuality: jpegQuality)
             try Task.checkCancellation()
-            try Self.verify(staged, format: format, width: image.width, height: image.height)
+            try Self.verify(staged, format: encoding, width: image.width, height: image.height)
         }
     }
 
-    private func source(for url: URL) throws -> ConversionSource {
-        let data = try LocalFileIO.read(url)
+    func source(for url: URL, pageIndex: Int? = nil) throws -> ConversionSource {
+        try source(data: LocalFileIO.read(url), pageIndex: pageIndex)
+    }
+
+    func source(data: Data, pageIndex: Int?) throws -> ConversionSource {
         if data.starts(with: "%PDF-".utf8) {
             guard let pdf = PDFDocument(data: data) else { throw ConversionError.damaged }
             guard !pdf.isEncrypted, pdf.allowsCopying else { throw ConversionError.locked }
-            guard pdf.pageCount == 1 else { throw ConversionError.pages }
-            guard let page = pdf.page(at: 0) else { throw ConversionError.damaged }
-            let box = page.bounds(for: .cropBox)
-            let rotated = page.rotation % 180 != 0
-            // Two pixels per point (144 dpi).
-            let size = try PixelSize(width: ceil((rotated ? box.height : box.width) * 2),
-                                     height: ceil((rotated ? box.width : box.height) * 2))
-            return .page(pdf, size)
+            guard pdf.pageCount > 0, pdf.pageCount <= 1000, pageIndex != nil || pdf.pageCount == 1 else { throw ConversionError.pages }
+            let index = pageIndex ?? 0
+            return try Self.page(pdf, index: index)
         }
         guard let image = CGImageSourceCreateWithData(data as CFData, nil),
               let identifier = CGImageSourceGetType(image) as String?,
-              [UTType.jpeg.identifier, UTType.png.identifier, UTType.heic.identifier].contains(identifier)
+              [UTType.jpeg, .png, .heic, .webP, .tiff, .gif].contains(where: { $0.identifier == identifier })
         else { throw ConversionError.unsupported }
+        guard pageIndex == nil || pageIndex == 0 else { throw ConversionError.pages }
         try ImageIntegrity.validate(data, type: identifier)
         guard CGImageSourceGetCount(image) == 1 else { throw ConversionError.pages }
         guard CGImageSourceGetStatus(image) == .statusComplete,
@@ -108,7 +107,17 @@ public struct ConversionEngine: FileConverting {
         return .image(image, identifier, try PixelSize(width: w, height: h))
     }
 
-    private static func encode(_ image: CGImage, as format: OutputFormat, into url: URL, jpegQuality: Double) throws {
+    static func page(_ pdf: PDFDocument, index: Int) throws -> ConversionSource {
+        guard index >= 0 && index < pdf.pageCount, let page = pdf.page(at: index) else { throw ConversionError.damaged }
+        let box = page.bounds(for: .cropBox)
+        let rotated = page.rotation % 180 != 0
+        // Two pixels per point (144 dpi).
+        let size = try PixelSize(width: ceil((rotated ? box.height : box.width) * 2),
+                                 height: ceil((rotated ? box.width : box.height) * 2))
+        return .page(pdf, index, size)
+    }
+
+    static func encode(_ image: CGImage, as format: MediaEncoding, into url: URL, jpegQuality: Double) throws {
         var bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         if format == .pdf {
             guard let context = CGContext(url as CFURL, mediaBox: &bounds, nil) else { throw ConversionError.encoding }
@@ -129,7 +138,7 @@ public struct ConversionEngine: FileConverting {
         guard CGImageDestinationFinalize(destination) else { throw ConversionError.encoding }
     }
 
-    private static func verify(_ url: URL, format: OutputFormat, width: Int, height: Int) throws {
+    static func verify(_ url: URL, format: MediaEncoding, width: Int, height: Int) throws {
         if format == .pdf {
             guard let document = CGPDFDocument(url as CFURL), document.numberOfPages == 1,
                   let page = document.page(at: 1),
@@ -152,7 +161,7 @@ public struct ConversionEngine: FileConverting {
 
 }
 
-private struct PixelSize {
+struct PixelSize {
     let width: Int
     let height: Int
     init(width: CGFloat, height: CGFloat) throws {
@@ -168,9 +177,9 @@ private struct PixelSize {
     }
 }
 
-private enum ConversionSource {
+enum ConversionSource {
     case image(CGImageSource, String, PixelSize)
-    case page(PDFDocument, PixelSize)
+    case page(PDFDocument, Int, PixelSize)
 
     var targets: [OutputFormat] {
         let writable = CGImageDestinationCopyTypeIdentifiers() as? [String] ?? []
@@ -183,23 +192,26 @@ private enum ConversionSource {
         return candidates.filter { $0 == .pdf || writable.contains($0.type.identifier) }
     }
 
-    func pixels() throws -> CGImage {
+    func pixels(longEdge: Int? = nil) throws -> CGImage {
+        guard longEdge.map({ (1...32000).contains($0) }) ?? true else { throw ConversionError.size }
         switch self {
         case let .image(source, _, size):
             let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
                                             kCGImageSourceCreateThumbnailWithTransform: true,
                                             kCGImageSourceShouldCacheImmediately: true,
-                                            kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height)]
+                                            kCGImageSourceThumbnailMaxPixelSize: min(longEdge ?? 32000, max(size.width, size.height))]
             guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
                   CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else { throw ConversionError.damaged }
             return image
-        case let .page(document, size):
-            guard let page = document.page(at: 0),
+        case let .page(document, index, naturalSize):
+            let scale = min(1, Double(longEdge ?? 32000) / Double(max(naturalSize.width, naturalSize.height)))
+            let size = try PixelSize(width: max(1, (Double(naturalSize.width) * scale).rounded()), height: max(1, (Double(naturalSize.height) * scale).rounded()))
+            guard let page = document.page(at: index),
                   let context = PixelSize.bitmap(width: size.width, height: size.height) else { throw ConversionError.damaged }
             let bounds = CGRect(x: 0, y: 0, width: size.width, height: size.height)
             context.setFillColor(CGColor(gray: 1, alpha: 1))
             context.fill(bounds)
-            context.scaleBy(x: 2, y: 2)
+            context.scaleBy(x: 2 * Double(size.width) / Double(naturalSize.width), y: 2 * Double(size.height) / Double(naturalSize.height))
             page.displaysAnnotations = true
             page.draw(with: .cropBox, to: context)
             guard let image = context.makeImage() else { throw ConversionError.damaged }

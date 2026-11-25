@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 · Build 4 · In development
+
+* Pointer-relative glass controls, a quiet cancel center and a two-stroke success gesture that becomes an actionable receipt.
+* An optional drag-and-pause gesture, configurable Finder shortcut, pinned image presets and ordered ring actions.
+* An in-place file inspector for ordered PDF merges, selecting and splitting pages, image sizing, JPEG quality, encoded previews and local text recognition.
+* Hybrid-page OCR, document reading-order improvements, editable slide planning and page-image export. Release acceptance and remaining hardware coverage are tracked in [Status](docs/STATUS.md).
+
 ## 0.3.0 — In-place file conversion
 
 November 22, 2026 · Build 3 · Private development

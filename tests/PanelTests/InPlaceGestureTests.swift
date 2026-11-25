@@ -43,6 +43,23 @@ final class InPlaceGestureTests: XCTestCase {
         XCTAssertFalse(gesture.remainsActive(buttons: 1, activePID: 99, change: 10, now: 35))
     }
 
+    func testMouseOnlyDwellRequiresFreshDragTravelAndSustainedRest() {
+        var drag = FileDragObservation(start: .zero, change: 4, sourcePID: 17)
+        let stop = CGPoint(x: 32, y: 0)
+        XCTAssertFalse(drag.restingIntent(at: stop, change: 4, now: 1, enabled: true))
+        XCTAssertFalse(drag.restingIntent(at: CGPoint(x: 8, y: 0), change: 5, now: 2, enabled: true))
+        XCTAssertFalse(drag.restingIntent(at: stop, change: 5, now: 3, enabled: true))
+        XCTAssertFalse(drag.restingIntent(at: stop, change: 5, now: 3.61, enabled: true))
+        let moved = CGPoint(x: 37, y: 0)
+        XCTAssertFalse(drag.restingIntent(at: moved, change: 5, now: 3.7, enabled: true))
+        XCTAssertTrue(drag.restingIntent(at: CGPoint(x: 38, y: 1), change: 5, now: 4.33, enabled: true))
+        XCTAssertFalse(drag.restingIntent(at: moved, change: 6, now: 5, enabled: true))
+        XCTAssertFalse(drag.restingIntent(at: moved, change: 6, now: 6, enabled: false))
+        XCTAssertFalse(drag.restingIntent(at: moved, change: 6, now: 7, enabled: true))
+        drag.presented(change: 6, now: 7)
+        XCTAssertFalse(drag.restingIntent(at: moved, change: 6, now: 8, enabled: true))
+    }
+
     func testSecondaryClickRemainsOrdinaryUntilStationaryHold() {
         let hold = RightHoldObservation(start: .zero, time: 10)
         XCTAssertEqual(hold.sample(at: .zero, now: 10.5, buttons: 2), .waiting)

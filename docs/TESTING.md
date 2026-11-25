@@ -86,3 +86,11 @@ The archived product commit `869de45` was rebuilt from `git archive` in an indep
 Expanded `git archive 20775ef` to an isolated temporary directory. Ran `caffeinate -du xcrun swift test -Xswiftc -warnings-as-errors` with the benchmark, content and workbench capture flags. Of 56 tests, 55 passed and the in-place material capture skipped because its separate directory flag was unset. Zero failures in 106.537 seconds. The local proof directory is named in `build/evidence/v04/baseline-path.txt` and contains `regression.log` and the native captures. The old Finder videos are preserved with the recovery commit.
 
 The separate in-place capture then ran on the same archive with `MORPH_INPLACE_CAPTURE_DIR="$PWD/ring" caffeinate -du xcrun swift test -Xswiftc -warnings-as-errors --filter InPlaceLensTests.testCaptureInPlaceMaterialAndClearWindow`. Exit 0, one test passed in 7.804 seconds. Together the two runs exercised all 56 baseline cases.
+
+### Integrated scope and file checks
+
+`xcrun swift test --scratch-path /tmp/morph-v04-root-build -Xswiftc -warnings-as-errors --filter 'ConversionCoreTests|WorkflowTests|FinderShortcutTests|PetalLayoutTests'` passed all 43 selected cases in 1.614 seconds. Full output is in `build/evidence/v04/verified-types.log`. A synthetic PNG named Source.pdf and a PDF named Brief.png produced image, PDF and mixed capabilities respectively. A pinned JPEG recipe produced an actual 100-pixel image while preserving the original bytes. A queue reopened after a pause completed a three-image merge, then produced selected pages 003 and 001 in the requested order.
+
+The installer build command is `./scripts/package.sh`. A temporary read-only mount of the first integrated build contained 0.4.0, both arm64 and x86_64. The installed copy matched the zipped bundle and passed `codesign --verify --deep --strict`. Package hashes are recorded per build in `build/evidence/v04/package*.log`.
+
+With the four capture/benchmark flags enabled, the integrated strict suite completed 72 tests, zero failures or skips, in 116.008 seconds on macOS 26.6.1. Six overlay presentations reached actionable formats in 16.8–25.4 ms. This measures presentation and file inspection after invocation. The complete log is `build/evidence/v04/strict/integrated.log`. Later changes to the advanced inspector require another final-build verification.

@@ -1,6 +1,8 @@
 import ConversionCore
 import CoreGraphics
 import Foundation
+import ImageIO
+import PDFKit
 import XCTest
 @testable import MorphApp
 
@@ -24,6 +26,80 @@ final class WorkflowTests: XCTestCase {
         let input = folder.appendingPathComponent(name)
         try FileManager.default.copyItem(at: generated, to: input)
         return input
+    }
+
+    func testPinnedRecipeResizesBesideSourceAndRestoresItsRingOrder() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = try image(in: folder, named: "Client asset.png")
+        let original = try Data(contentsOf: source)
+        let journal = folder.appendingPathComponent("session.json")
+        let model = PanelModel(storeURL: journal)
+        model.saveImagePreset(name: "Client JPEG", recipe: MediaRecipe(mode: .individual, encoding: .jpeg,
+                                                                      longEdge: 100, quality: 0.85), directory: folder)
+        model.savePreset(named: "Proof PDF", format: .pdf)
+        let preset = try XCTUnwrap(model.presets.last)
+        model.pin(preset, to: .images)
+        model.movePin(preset.id, in: .images, by: -1)
+        XCTAssertEqual(model.ringFormats([.jpeg, .pdf], scope: .images), [.pdf, .jpeg])
+        XCTAssertEqual(model.ringTitle(for: .jpeg, scope: .images), "Client JPEG")
+        _ = try XCTUnwrap(model.enqueueOverlay([source], format: .jpeg, scope: .images))
+        try await wait { model.jobs.last?.status == .completed }
+        let output = try XCTUnwrap(model.jobs.last?.outputs.first)
+        let stream = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(stream, 0, nil))
+        XCTAssertEqual(max(decoded.width, decoded.height), 100)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        await model.finishForTermination()
+        let reopened = PanelModel(storeURL: journal)
+        XCTAssertEqual(reopened.ringFormats([.png, .pdf], scope: .images), [.pdf, .jpeg, .png])
+        XCTAssertEqual(reopened.ringTitle(for: .jpeg, scope: .images), "Client JPEG")
+        XCTAssertEqual(reopened.ringFormats([.pptx], scope: .documents), [.pptx])
+    }
+
+    func testDecodedFileTypesSelectRingPresetsEvenWithMisleadingExtensions() throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let disguisedImage = try image(in: folder, named: "Source.pdf")
+        let realPDF = try ConversionEngine().convert(disguisedImage, to: .pdf)
+        let disguisedPDF = folder.appendingPathComponent("Brief.png")
+        try FileManager.default.moveItem(at: realPDF, to: disguisedPDF)
+        let image = try PanelModel.inspectSelection([disguisedImage])
+        let pdf = try PanelModel.inspectSelection([disguisedPDF])
+        let mixed = try PanelModel.inspectSelection([disguisedImage, disguisedPDF])
+        XCTAssertEqual(image.scope, .images)
+        XCTAssertEqual(pdf.scope, .pdfs)
+        XCTAssertEqual(mixed.scope, .mixed)
+        XCTAssertTrue(image.formats.contains(.pdf))
+        XCTAssertTrue(pdf.formats.contains(.pptx))
+        XCTAssertTrue(mixed.hasAdvanced)
+    }
+
+    func testMediaPlanJournalsActualOutputsAcrossMergeAndReorderedPageExport() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let inputs = try ["One.png", "Two.png", "Three.png"].map { try image(in: folder, named: $0) }
+        let originals = try inputs.map { try Data(contentsOf: $0) }
+        let journal = folder.appendingPathComponent("session.json")
+        let model = PanelModel(storeURL: journal)
+        _ = try XCTUnwrap(model.enqueueMedia(inputs, recipe: .init(mode: .merge, encoding: .pdf), directory: folder))
+        try await wait { model.jobs.last?.status == .completed }
+        let pdf = try XCTUnwrap(model.jobs.last?.outputs.first)
+        XCTAssertEqual(PDFDocument(url: pdf)?.pageCount, 3)
+        XCTAssertEqual(model.jobs.last?.outputCount, 1)
+        let pages = MediaRecipe(mode: .pages, encoding: .png, pageCount: 3, pages: [3, 1])
+        model.setQueuePaused(true)
+        _ = try XCTUnwrap(model.enqueueMedia([pdf], recipe: pages, directory: folder))
+        await model.finishForTermination()
+        let reopened = PanelModel(storeURL: journal)
+        XCTAssertEqual(reopened.jobs.last?.outputCount, 2)
+        reopened.setQueuePaused(false)
+        try await wait { reopened.jobs.last?.status == .completed }
+        let files = try XCTUnwrap(reopened.jobs.last?.outputs)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertTrue(files[0].lastPathComponent.contains("003"))
+        XCTAssertTrue(files[1].lastPathComponent.contains("001"))
+        XCTAssertEqual(try inputs.map { try Data(contentsOf: $0) }, originals)
     }
 
     func testPausedQueueRestoresFrozenPreferencesAndRealFiles() async throws {

@@ -11,6 +11,8 @@ enum ImageIntegrity {
             try data.withUnsafeBytes(validatePNG)
         } else if type == UTType.jpeg.identifier {
             try data.withUnsafeBytes(validateJPEG)
+        } else if type == UTType.webP.identifier {
+            try data.withUnsafeBytes(validateWebP)
         }
     }
 
@@ -31,6 +33,23 @@ enum ImageIntegrity {
             offset = next
         }
         throw ConversionError.damaged
+    }
+
+    private static func validateWebP(_ bytes: UnsafeRawBufferPointer) throws {
+        guard bytes.count >= 12 else { throw ConversionError.damaged }
+        let end = 8 + Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: 4, as: UInt32.self)))
+        guard end <= bytes.count, end >= 20 else { throw ConversionError.damaged }
+        var offset = 12
+        while offset < end {
+            try Task.checkCancellation()
+            guard end - offset >= 8 else { throw ConversionError.damaged }
+            let chunk = bytes[offset..<(offset + 4)]
+            let length = Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offset + 4, as: UInt32.self)))
+            let next = offset + 8 + length + (length % 2)
+            guard next <= end else { throw ConversionError.damaged }
+            if chunk.elementsEqual("ANIM".utf8) || chunk.elementsEqual("ANMF".utf8) { throw ConversionError.pages }
+            offset = next
+        }
     }
 
     private static func validateJPEG(_ bytes: UnsafeRawBufferPointer) throws {

@@ -27,6 +27,16 @@ final class InPlaceLensTests: XCTestCase {
         }
     }
 
+    func testDrawsDownBeforeTheLongerUpstroke() {
+        let path = ReceiptCheck().path(in: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let turning = path.trimmedPath(from: 0, to: 0.31).currentPoint
+        let start = CGPoint(x: 12, y: 53)
+        XCTAssertGreaterThan(turning?.y ?? 0, start.y + 20)
+        XCTAssertLessThan(turning?.x ?? 100, 42)
+        XCTAssertEqual(path.currentPoint?.x ?? 0, 91, accuracy: 0.01)
+        XCTAssertEqual(path.currentPoint?.y ?? 100, 19, accuracy: 0.01)
+    }
+
     func testDirectionalKeysReachEachVisibleTarget() {
         let directions = [CGVector(dx: 0, dy: 1), CGVector(dx: 0, dy: -1),
                           CGVector(dx: 1, dy: 0), CGVector(dx: -1, dy: 0)]
@@ -72,7 +82,8 @@ final class InPlaceLensTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: sample.deletingLastPathComponent()) }
         let pdf = try ConversionEngine().convert(sample, to: .pdf)
         state.name = pdf.lastPathComponent
-        state.previewURL = pdf
+        state.fileCount = 1
+        state.offersAdvanced = true
         state.formats = try PanelModel.commonTargets(for: [pdf])
         XCTAssertGreaterThanOrEqual(state.formats.count, 4)
         func present(_ style: LensTestBackdrop?, dark: Bool, contrast: Bool = false) {
@@ -107,6 +118,12 @@ final class InPlaceLensTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(clear.colorAt(x: 5, y: 5)).alphaComponent, 0.01)
         present(.paper, dark: false)
         _ = try await save("ring-light")
+        present(.terrain, dark: false)
+        for design in RingDesign.allCases {
+            state.design = design
+            _ = try await save("candidate-" + design.rawValue)
+        }
+        state.design = .capsules
         present(.white, dark: false)
         _ = try await save("ring-white")
         present(.night, dark: true)
@@ -122,19 +139,22 @@ final class InPlaceLensTests: XCTestCase {
         state.showsList = false
         state.formats = try PanelModel.commonTargets(for: [sample, sample])
         state.name = "2 files"
-        state.previewURL = nil
+        state.fileCount = 2
         present(.paper, dark: false)
         _ = try await save("ring-pair")
         let result = try ConversionEngine().convert(sample, to: .jpeg)
+        state.outputs = [result]
         state.feedback = .success
         state.message = "Saved " + result.lastPathComponent
         _ = try await save("ring-saved")
+        state.feedback = .failure
+        state.message = "Saved 1 of 2. The second file is unavailable."
+        _ = try await save("ring-partial-failure")
 
         if #available(macOS 15, *) {
             state.query = ""
             state.message = "Checking formats…"
             state.feedback = .progress
-            state.previewURL = pdf
             state.name = pdf.lastPathComponent
             state.formats = try PanelModel.commonTargets(for: [pdf])
             present(.terrain, dark: false)
@@ -147,6 +167,7 @@ final class InPlaceLensTests: XCTestCase {
                 renderJob = Task {
                     do {
                         let output = try await Task.detached { try ConversionEngine().convert(pdf, to: format) }.value
+                        state.outputs = [output]
                         state.feedback = .success
                         state.message = "Saved " + output.lastPathComponent
                     } catch {

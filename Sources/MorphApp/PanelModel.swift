@@ -18,6 +18,7 @@ final class PanelModel: ObservableObject {
     @Published var busyNotice = false
     @Published private(set) var jobs: [WorkflowJob]
     @Published private(set) var favorites: [OutputFormat]
+    @Published private(set) var ringPins: [String: [UUID]]
     @Published private(set) var presets: [ConversionPreset]
     @Published private(set) var outputDirectory: URL?
     @Published private(set) var queuePaused: Bool
@@ -61,10 +62,10 @@ final class PanelModel: ObservableObject {
         for index in stored.jobs.indices where [.running, .cancelling].contains(stored.jobs[index].status) {
             recovered = true
             if let receipt, receipt.job == stored.jobs[index].id, receipt.index == stored.jobs[index].outputs.count,
-               stored.jobs[index].inputs.indices.contains(receipt.index), receipt.wasDelivered {
+               (0..<stored.jobs[index].outputCount).contains(receipt.index), receipt.wasDelivered {
                 stored.jobs[index].outputs.append(receipt.output)
             }
-            if stored.jobs[index].outputs.count == stored.jobs[index].inputs.count {
+            if stored.jobs[index].outputs.count == stored.jobs[index].outputCount {
                 stored.jobs[index].status = .completed
                 stored.jobs[index].finished = Date()
             } else {
@@ -76,6 +77,7 @@ final class PanelModel: ObservableObject {
         queuePaused = stored.paused || stored.jobs.contains { $0.status == .queued }
         favorites = stored.favorites
         presets = stored.presets
+        ringPins = stored.ringPins ?? [:]
         outputDirectory = stored.directory
         jpegQuality = stored.jpegQuality
         contentOptions = stored.contentOptions
@@ -110,9 +112,9 @@ final class PanelModel: ObservableObject {
         phase = .detecting
         detecting = Task.detached(priority: .userInitiated) { [self] in
             do {
-                let choices = try Self.commonTargets(for: inputs)
+                let choices = try Self.inspectSelection(inputs)
                 try Task.checkCancellation()
-                await detected(choices)
+                await detected(choices.formats, hasAdvanced: choices.hasAdvanced)
             } catch is CancellationError {
                 await detectionFailed(.cancelled, "")
             } catch {
@@ -123,38 +125,55 @@ final class PanelModel: ObservableObject {
 
     /// Both interfaces inspect the actual bytes before offering an operation.
     nonisolated static func commonTargets(for inputs: [URL]) throws -> [OutputFormat] {
-        guard !inputs.isEmpty else { return [] }
-        var common = Set(OutputFormat.allCases)
+        try inspectSelection(inputs).formats
+    }
+
+    struct Capabilities: Sendable {
+        let formats: [OutputFormat]
+        let scope: RingScope
+        let hasAdvanced: Bool
+    }
+
+    nonisolated static func inspectSelection(_ inputs: [URL]) throws -> Capabilities {
+        guard !inputs.isEmpty else { return Capabilities(formats: [], scope: .mixed, hasAdvanced: false) }
+        var formats = Set(OutputFormat.allCases)
+        var scopes = Set<RingScope>()
+        var allMedia = inputs.count <= 160
         for input in inputs {
             try Task.checkCancellation()
-            do { common.formIntersection(try access(input) { try targets(for: input) }) }
-            catch is CancellationError { throw CancellationError() }
+            do {
+                let item = try access(input) { try inspectFile(input) }
+                formats.formIntersection(item.formats)
+                scopes.insert(item.scope)
+                allMedia = allMedia && item.hasAdvanced
+            } catch is CancellationError { throw CancellationError() }
             catch { throw NSError(domain: "Morph.Selection", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: message(for: error, source: input)
             ]) }
         }
-        return OutputFormat.allCases.filter(common.contains)
+        return Capabilities(formats: OutputFormat.allCases.filter(formats.contains),
+                            scope: scopes.count == 1 ? scopes.first ?? .mixed : .mixed,
+                            hasAdvanced: allMedia || formats.contains(.pptx))
     }
 
-    private nonisolated static func targets(for input: URL) throws -> [OutputFormat] {
-        let imageTargets = Result { try ConversionEngine().targets(for: input) }
-        let raster = (try? imageTargets.get()) ?? []
-        if raster.contains(.pdf) { return raster } // A still image already passed the raster decoder.
-        try Task.checkCancellation()
-        let documents: [OutputFormat]
-        do { documents = try ContentEngine().targets(for: input) }
-        catch is CancellationError { throw CancellationError() }
-        catch {
-            if !raster.isEmpty { return raster }
-            throw error
+    private nonisolated static func inspectFile(_ input: URL) throws -> Capabilities {
+        let media = Result { try MediaEngine().inspect(input) }
+        if let item = try? media.get() {
+            if !item.isPDF { return Capabilities(formats: item.quickFormats, scope: .images, hasAdvanced: true) }
+            try Task.checkCancellation()
+            let doc = (try? ContentEngine().targets(for: input)) ?? []
+            try Task.checkCancellation()
+            return Capabilities(formats: item.quickFormats + doc, scope: .pdfs, hasAdvanced: true)
         }
-        if !documents.isEmpty || !raster.isEmpty { return raster + documents }
-        return try imageTargets.get()
+        try Task.checkCancellation()
+        let doc = try ContentEngine().inspect(input)
+        if doc.formats.isEmpty, case .failure(let error) = media { throw error }
+        return Capabilities(formats: doc.formats, scope: doc.isPDF ? .pdfs : .documents, hasAdvanced: false)
     }
 
-    private func detected(_ choices: [OutputFormat]) {
+    private func detected(_ choices: [OutputFormat], hasAdvanced: Bool) {
         if stopping { detectionFailed(.cancelled, ""); return }
-        if choices.isEmpty {
+        if choices.isEmpty && !hasAdvanced {
             detectionFailed(.failed, "These files have no shared output format. Choose them separately.")
             return
         }
@@ -183,6 +202,11 @@ final class PanelModel: ObservableObject {
     }
 
     func apply(_ preset: ConversionPreset) {
+        if let recipe = preset.media {
+            guard phase == .ready else { return }
+            _ = enqueueMedia(files, recipe: recipe, directory: preset.directory, focus: true)
+            return
+        }
         enqueue(preset.format, directory: preset.directory, quality: preset.jpegQuality, options: preset.options)
     }
 
@@ -194,11 +218,81 @@ final class PanelModel: ObservableObject {
     }
 
     /// The floating ring owns its selection independently of the workbench.
-    func enqueueOverlay(_ inputs: [URL], format: OutputFormat) -> UUID? {
+    func enqueueOverlay(_ inputs: [URL], format: OutputFormat, scope: RingScope) -> UUID? {
         guard !shuttingDown, !inputs.isEmpty else { return nil }
-        let job = WorkflowJob(inputs: inputs, format: format, directory: outputDirectory, jpegQuality: jpegQuality, options: contentOptions)
+        let pin = pinnedPresets(for: scope).first { $0.format == format }
+        if let recipe = pin?.media {
+            return enqueueMedia(inputs, recipe: recipe, directory: pin?.directory)
+        }
+        return enqueueConfigured(inputs, format: format, directory: pin.map(\.directory) ?? outputDirectory,
+                                 quality: pin?.jpegQuality ?? jpegQuality, options: pin?.options ?? contentOptions)
+    }
+
+    func enqueueConfigured(_ inputs: [URL], format: OutputFormat, directory: URL?, quality: Double,
+                           options: ContentOptions, focus: Bool = false) -> UUID? {
+        guard !shuttingDown, !inputs.isEmpty else { return nil }
+        let job = WorkflowJob(inputs: inputs, format: format, directory: directory, jpegQuality: quality, options: options)
+        if focus { focusedID = job.id }
         submit(job)
         return job.id
+    }
+
+    func enqueueMedia(_ inputs: [URL], recipe: MediaRecipe, directory: URL?, focus: Bool = false) -> UUID? {
+        guard !shuttingDown, !inputs.isEmpty, recipe.outputCount(for: inputs) > 0,
+              let format = OutputFormat(rawValue: recipe.encoding.rawValue) else { return nil }
+        var job = WorkflowJob(inputs: inputs, format: format, directory: directory,
+                              jpegQuality: recipe.quality, options: contentOptions)
+        job.media = recipe
+        if focus { focusedID = job.id }
+        submit(job)
+        return job.id
+    }
+
+    func pinnedPresets(for scope: RingScope) -> [ConversionPreset] {
+        (ringPins[scope.rawValue] ?? []).compactMap { id in presets.first { $0.id == id } }
+    }
+
+    func pin(_ preset: ConversionPreset, to scope: RingScope) {
+        var pins = pinnedPresets(for: scope).filter { $0.format != preset.format }
+        pins.append(preset)
+        ringPins[scope.rawValue] = pins.map(\.id)
+        persist()
+    }
+
+    func unpin(_ id: UUID, from scope: RingScope) {
+        ringPins[scope.rawValue]?.removeAll { $0 == id }
+        persist()
+    }
+
+    func movePin(_ id: UUID, in scope: RingScope, by offset: Int) {
+        guard var pins = ringPins[scope.rawValue], let index = pins.firstIndex(of: id),
+              pins.indices.contains(index + offset) else { return }
+        pins.swapAt(index, index + offset)
+        ringPins[scope.rawValue] = pins
+        persist()
+    }
+
+    func ringFormats(_ available: [OutputFormat], scope: RingScope) -> [OutputFormat] {
+        let pins = pinnedPresets(for: scope).filter {
+            available.contains($0.format) || (scope == .images && $0.media?.mode == .individual)
+        }.map(\.format)
+        var result = pins
+        for format in favorites + available where available.contains(format) && !result.contains(format) { result.append(format) }
+        return result
+    }
+
+    func ringTitle(for format: OutputFormat, scope: RingScope) -> String {
+        pinnedPresets(for: scope).first { $0.format == format }?.name ?? format.panelTitle
+    }
+
+    func saveImagePreset(name: String, recipe: MediaRecipe, directory: URL?) {
+        let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty, recipe.mode == .individual,
+              let format = OutputFormat(rawValue: recipe.encoding.rawValue) else { return }
+        let preset = ConversionPreset(name: title, format: format, directory: directory, jpegQuality: recipe.quality,
+                                      options: contentOptions, media: recipe)
+        presets.append(preset)
+        pin(preset, to: .images)
     }
 
     private func submit(_ job: WorkflowJob) {
@@ -212,8 +306,9 @@ final class PanelModel: ObservableObject {
         guard !shuttingDown, worker == nil, !queuePaused,
               let index = jobs.firstIndex(where: { $0.status == .queued }) else { return }
         let job = jobs[index]
-        guard job.outputs.count < job.inputs.count else { return }
-        let input = job.inputs[job.outputs.count]
+        guard job.outputs.count < job.outputCount else { return }
+        let cursor = job.outputs.count
+        let input = job.inputs[job.media?.inputIndex(forOutput: cursor) ?? cursor]
         jobs[index].status = .running
         refreshSelection(jobs[index])
         let saved = persist()
@@ -229,7 +324,12 @@ final class PanelModel: ObservableObject {
                     }
                 } else { prepare = nil }
                 let output = try LocalFileIO.$willPublish.withValue(prepare) {
-                    try Self.access(input) {
+                    if let recipe = job.media {
+                        let scoped = (job.inputs + [job.directory].compactMap { $0 }).filter { $0.startAccessingSecurityScopedResource() }
+                        defer { scoped.forEach { $0.stopAccessingSecurityScopedResource() } }
+                        return try MediaEngine().deliver(job.inputs, recipe: recipe, outputIndex: cursor, directory: job.directory)
+                    }
+                    return try Self.access(input) {
                         try Self.access(job.directory) {
                             if job.format.isContent {
                                 return try ContentEngine().convert(input, to: job.format, directory: job.directory, options: job.options)
@@ -251,7 +351,7 @@ final class PanelModel: ObservableObject {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         worker = nil
         if let output { jobs[index].outputs.append(output) }
-        if jobs[index].outputs.count == jobs[index].inputs.count {
+        if jobs[index].outputs.count == jobs[index].outputCount {
             jobs[index].status = .completed
         } else if shuttingDown {
             jobs[index].status = .interrupted
@@ -277,7 +377,7 @@ final class PanelModel: ObservableObject {
     private func refreshSelection(_ job: WorkflowJob) {
         guard job.id == focusedID else { return }
         outputs = job.outputs
-        currentIndex = min(job.outputs.count, job.inputs.count - 1)
+        currentIndex = min(job.outputs.count, job.outputCount - 1)
         stopping = job.status == .cancelling
         detail = job.message
         switch job.status {
@@ -286,6 +386,12 @@ final class PanelModel: ObservableObject {
         case .completed: phase = .done
         case .cancelled: phase = .cancelled
         }
+    }
+
+    func focus(_ id: UUID) {
+        guard let job = jobs.first(where: { $0.id == id }) else { return }
+        focusedID = id
+        refreshSelection(job)
     }
 
     func cancel(_ id: UUID) {
@@ -353,7 +459,11 @@ final class PanelModel: ObservableObject {
         persist()
     }
 
-    func removePreset(_ id: UUID) { presets.removeAll { $0.id == id }; persist() }
+    func removePreset(_ id: UUID) {
+        presets.removeAll { $0.id == id }
+        for scope in RingScope.allCases { ringPins[scope.rawValue]?.removeAll { $0 == id } }
+        persist()
+    }
 
     func clearHistory() { jobs.removeAll { !$0.status.isPending }; persist() }
 
@@ -368,7 +478,7 @@ final class PanelModel: ObservableObject {
     @discardableResult
     private func persist() -> Bool {
         guard let storeURL, lease != nil else { return false }
-        let store = WorkflowStore(jobs: jobs, paused: queuePaused, favorites: favorites, presets: presets,
+        let store = WorkflowStore(jobs: jobs, paused: queuePaused, favorites: favorites, presets: presets, ringPins: ringPins,
                                   directory: outputDirectory, jpegQuality: jpegQuality, contentOptions: contentOptions)
         do { try store.save(to: storeURL); storageIssue = nil; return true }
         catch {

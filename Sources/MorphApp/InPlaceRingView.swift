@@ -1,6 +1,7 @@
 import AppKit
 import ConversionCore
 import SwiftUI
+import QuickLook
 
 enum InPlaceFeedback {
     case info, progress, success, failure
@@ -24,11 +25,51 @@ private extension EnvironmentValues {
     @Entry var inPlaceContrast = InPlaceContrast()
 }
 
+enum RingDesign: String, CaseIterable {
+    case capsules, orbit, beads
+
+    static let configured = ProcessInfo.processInfo.environment["MORPH_RING_DESIGN"]
+        .flatMap(Self.init(rawValue:)) ?? .capsules
+
+    var nodeSize: CGSize {
+        switch self {
+        case .capsules: CGSize(width: 104, height: 54)
+        case .orbit: CGSize(width: 94, height: 52)
+        case .beads: CGSize(width: 71, height: 71)
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        self == .beads ? Circle().path(in: rect) : Capsule().path(in: rect)
+    }
+}
+
+enum RingMotion {
+    static let unfold = Animation.spring(duration: 0.22, bounce: 0.05)
+    static let focus = Animation.easeOut(duration: 0.1)
+    static let collapse = Animation.easeOut(duration: 0.15)
+    static let ink = Animation.timingCurve(0.30, 0.06, 0.36, 0.98, duration: 0.24)
+    static let reveal = Animation.easeOut(duration: 0.17)
+}
+
+struct ReceiptCheck: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + rect.width * 0.12, y: rect.minY + rect.height * 0.53))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.39, y: rect.minY + rect.height * 0.78))
+        path.addLine(to: CGPoint(x: rect.minX + rect.width * 0.91, y: rect.minY + rect.height * 0.19))
+        return path
+    }
+}
+
 /// The drop destination and the visible glass use the same path in top-left coordinates.
 enum InPlaceRingLayout {
     static let size = CGSize(width: 360, height: 320)
     static let center = CGPoint(x: size.width / 2, y: size.height / 2)
-    static let petalSize = CGSize(width: 106, height: 69)
+    static func advancedZone(for count: Int) -> CGRect {
+        CGRect(x: count == 0 ? center.x - 47 : 186, y: count < 3 ? 213 : 287, width: 94, height: 29)
+    }
+    static let receiptSize = CGSize(width: 312, height: 62)
     static let limit = 6
 
     static func angle(for index: Int, count: Int) -> Double {
@@ -43,18 +84,19 @@ enum InPlaceRingLayout {
 
     static func visibleCount(_ formats: [OutputFormat]) -> Int { min(formats.count, limit) }
 
-    static func slot(at point: CGPoint, formats: [OutputFormat]) -> Int? {
+    static func slot(at point: CGPoint, formats: [OutputFormat], design: RingDesign = .configured) -> Int? {
         let count = visibleCount(formats)
         return (0..<count).first { index in
             let p = position(for: index, count: count)
+            let petalSize = design.nodeSize
             let rect = CGRect(x: p.x - petalSize.width / 2, y: p.y - petalSize.height / 2,
                               width: petalSize.width, height: petalSize.height)
-            return GlassPetal(angle: angle(for: index, count: count)).path(in: rect).contains(point)
+            return design.path(in: rect).contains(point)
         }
     }
 
-    static func target(at point: CGPoint, formats: [OutputFormat]) -> Int? {
-        guard let index = slot(at: point, formats: formats) else { return nil }
+    static func target(at point: CGPoint, formats: [OutputFormat], design: RingDesign = .configured) -> Int? {
+        guard let index = slot(at: point, formats: formats, design: design) else { return nil }
         return formats.count > limit && index == limit - 1 ? nil : index
     }
 
@@ -79,27 +121,9 @@ enum InPlaceRingLayout {
     }
 }
 
-/// A rounded, inward-tapering optical lens. Its artwork stays upright at every bearing.
-private struct GlassPetal: Shape {
-    let angle: Double
-
-    func path(in rect: CGRect) -> Path {
-        let radial = CGPoint(x: cos(angle), y: sin(angle))
-        func point(_ out: CGFloat, _ across: CGFloat) -> CGPoint {
-            CGPoint(x: rect.midX + rect.width / 2 * (out * radial.x - across * radial.y),
-                    y: rect.midY + rect.height / 2 * (out * radial.y + across * radial.x))
-        }
-        var path = Path()
-        path.move(to: point(0.98, 0))
-        path.addCurve(to: point(0.56, 0.88), control1: point(0.98, 0.44), control2: point(0.91, 0.78))
-        path.addCurve(to: point(-0.59, 0.66), control1: point(0.15, 1.00), control2: point(-0.28, 0.88))
-        path.addCurve(to: point(-0.98, 0), control1: point(-0.88, 0.48), control2: point(-0.98, 0.25))
-        path.addCurve(to: point(-0.59, -0.66), control1: point(-0.98, -0.25), control2: point(-0.88, -0.48))
-        path.addCurve(to: point(0.56, -0.88), control1: point(-0.28, -0.88), control2: point(0.15, -1.00))
-        path.addCurve(to: point(0.98, 0), control1: point(0.91, -0.78), control2: point(0.98, -0.44))
-        path.closeSubpath()
-        return path
-    }
+private struct NodeShape: Shape {
+    let design: RingDesign
+    func path(in rect: CGRect) -> Path { design.path(in: rect) }
 }
 
 private struct LensSurface<S: Shape>: ViewModifier {
@@ -120,24 +144,18 @@ private struct LensSurface<S: Shape>: ViewModifier {
         }
         .overlay {
             if policy.increased || policy.solid {
-                shape.stroke(.primary.opacity(policy.increased ? 0.85 : 0.35), lineWidth: 1)
+                shape.stroke(.primary.opacity(policy.increased ? 0.80 : 0.32), lineWidth: 1)
             } else {
-                shape.stroke(LinearGradient(stops: [
-                    .init(color: .white.opacity(0.95), location: 0),
-                    .init(color: .white.opacity(0.20), location: 0.39),
-                    .init(color: .black.opacity(colorScheme == .light ? 0.38 : 0.24), location: 0.76),
-                    .init(color: .white.opacity(0.44), location: 1)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-            }
-        }
-        .overlay {
-            if colorScheme == .dark && !policy.increased && !policy.solid {
-                shape.stroke(.white.opacity(0.19), lineWidth: 0.8).allowsHitTesting(false)
+                shape.stroke(LinearGradient(colors: [
+                    .white.opacity(0.78), .white.opacity(0.04),
+                    .black.opacity(colorScheme == .light ? 0.24 : 0.05), .white.opacity(0.24)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.8)
             }
         }
         .background {
-            shape.fill(.black.opacity(colorScheme == .light ? 0.17 : 0.28))
-                .blur(radius: 3).offset(y: 2.5).allowsHitTesting(false)
+            shape.fill(.black.opacity(colorScheme == .light ? 0.14 : 0.21))
+                .blur(radius: 3).offset(y: 2.25)
+                .allowsHitTesting(false)
         }
     }
 }
@@ -153,6 +171,7 @@ struct InPlaceRingView: View {
 }
 
 struct InPlaceRingContent: View {
+    @AppStorage("showRingHints") private var showRingHints = true
     @ObservedObject var state: InPlaceRingState
     let contrast: InPlaceContrast
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -161,38 +180,43 @@ struct InPlaceRingContent: View {
     @FocusState private var searchFocused: Bool
 
     private var count: Int { InPlaceRingLayout.visibleCount(state.formats) }
+    private var advancedZone: CGRect { InPlaceRingLayout.advancedZone(for: count) }
 
     var body: some View {
+        Group {
+            if #available(macOS 26, *) {
+                GlassEffectContainer(spacing: state.design == .orbit ? 28 : 13) { surface }
+            } else { surface }
+        }
+        .frame(width: state.compactReceipt ? InPlaceRingLayout.receiptSize.width : InPlaceRingLayout.size.width,
+               height: state.compactReceipt ? InPlaceRingLayout.receiptSize.height : InPlaceRingLayout.size.height)
+        .id(state.session)
+        .environment(\.inPlaceContrast, contrast)
+        .onChange(of: state.showsList) { _, open in if open { searchFocused = true } }
+        .accessibilityAction(.escape) { state.cancel() }
+    }
+
+    @Namespace private var glass
+    @ViewBuilder private var surface: some View {
         ZStack {
             if let message = state.message {
-                Label {
-                    Text(message).font(.callout.weight(.semibold)).lineLimit(4)
-                } icon: { Image(systemName: state.feedback.symbol).imageScale(.large) }
-                .padding(.horizontal, 16).padding(.vertical, 11)
-                .modifier(LensSurface(shape: RoundedRectangle(cornerRadius: 19)))
-                .frame(maxWidth: 312).accessibilityElement(children: .combine)
+                receipt(message)
+                    .modifier(RingIdentity(id: state.selectedFormat?.rawValue ?? "hub", namespace: glass, motion: !reduceMotion))
             } else if state.showsList {
                 formatList
             } else {
                 ring
             }
         }
-        .frame(width: InPlaceRingLayout.size.width, height: InPlaceRingLayout.size.height)
-        .environment(\.inPlaceContrast, contrast)
-        .onChange(of: state.showsList) { _, open in if open { searchFocused = true } }
-        .accessibilityAction(.escape) { state.cancel() }
+        .animation(reduceMotion ? nil : RingMotion.collapse, value: state.selectedFormat)
     }
 
     private func unfold() {
-        withAnimation(reduceMotion ? nil : .spring(duration: 0.23, bounce: 0.12)) { unfolded = true }
+        withAnimation(reduceMotion ? nil : RingMotion.unfold) { unfolded = true }
     }
 
     @ViewBuilder private var ring: some View {
-        Group {
-            if #available(macOS 26, *) {
-                GlassEffectContainer(spacing: 6) { controls }
-            } else { controls }
-        }
+        controls
         .task {
             await Task.yield()
             if !Task.isCancelled { unfold() }
@@ -201,7 +225,7 @@ struct InPlaceRingContent: View {
         .onContinuousHover { phase in
             switch phase {
             case let .active(point):
-                let index = InPlaceRingLayout.target(at: point, formats: state.formats)
+                let index = InPlaceRingLayout.target(at: point, formats: state.formats, design: state.design)
                 if state.highlighted != index { state.highlighted = index }
             case .ended: state.highlighted = nil
             }
@@ -210,19 +234,40 @@ struct InPlaceRingContent: View {
 
     private var controls: some View {
         ZStack {
-            hub.position(InPlaceRingLayout.center)
+            if state.design == .orbit {
+                Ellipse().strokeBorder(.regularMaterial, lineWidth: 18)
+                    .frame(width: 242, height: 194)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+                    .position(InPlaceRingLayout.center)
+            }
+            hub.modifier(RingIdentity(id: "hub", namespace: glass, motion: !reduceMotion))
+                .position(InPlaceRingLayout.center)
             ForEach(0..<count, id: \.self) { index in
                 let point = InPlaceRingLayout.position(for: index, count: count)
-                petal(index)
-                    .position(unfolded || reduceMotion ? point : InPlaceRingLayout.center)
+                // The action accepts the final target from the first frame.
+                ZStack {
+                    petal(index)
+                        .offset(x: unfolded || reduceMotion ? 0 : (InPlaceRingLayout.center.x - point.x) * 0.74,
+                                y: unfolded || reduceMotion ? 0 : (InPlaceRingLayout.center.y - point.y) * 0.74)
+                }
+                .position(point)
             }
-            if !state.formats.isEmpty && state.formats.count <= InPlaceRingLayout.limit {
+            if !state.formats.isEmpty {
                 Button { state.showsList = true } label: {
-                    Label("List view", systemImage: "list.bullet")
-                        .font(.caption.weight(.semibold)).padding(.horizontal, 10).frame(height: 25)
+                    Label("Formats", systemImage: "list.bullet")
+                        .font(.caption.weight(.medium)).frame(width: 81, height: 29)
                         .modifier(LensSurface(shape: Capsule()))
                 }.buttonStyle(.plain).accessibilityIdentifier("in-place-list")
-                    .position(x: InPlaceRingLayout.center.x, y: count < 3 ? 221 : 304)
+                    .position(x: 134, y: advancedZone.midY)
+            }
+            if state.offersAdvanced {
+                Button { state.advanced() } label: {
+                    Label("Advanced", systemImage: "slider.horizontal.3")
+                        .font(.caption.weight(.medium))
+                        .frame(width: advancedZone.width, height: advancedZone.height)
+                        .modifier(LensSurface(shape: Capsule(), tint: state.advancedHighlighted ? .accentColor.opacity(0.28) : nil))
+                }.buttonStyle(.plain).accessibilityIdentifier("in-place-advanced")
+                    .help(showRingHints ? "Conversion options (,)" : "").position(x: advancedZone.midX, y: advancedZone.midY)
             }
         }
         .frame(width: InPlaceRingLayout.size.width, height: InPlaceRingLayout.size.height)
@@ -230,72 +275,80 @@ struct InPlaceRingContent: View {
 
     private var hub: some View {
         Button { state.cancel() } label: {
-            VStack(spacing: 4) {
-                if let url = state.previewURL {
-                    SourceArtwork(url: url, multiple: false, compact: true)
-                        .accessibilityHidden(true)
-                } else {
-                    Image(systemName: "doc.on.doc.fill")
-                        .symbolRenderingMode(.hierarchical).font(.system(size: 20, weight: .medium))
-                        .accessibilityHidden(true)
+            HStack(spacing: 4) {
+                Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                if state.fileCount > 1 {
+                    Text("\(state.fileCount)").font(.caption.weight(.semibold).monospacedDigit())
                 }
-                Text(state.name.isEmpty ? "Selected files" : state.name)
-                    .font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                    .allowsTightening(true).minimumScaleFactor(0.88).truncationMode(.middle)
-                Text("Cancel").font(.system(size: 10, weight: .medium)).foregroundStyle(.primary.opacity(0.76))
             }
-            .padding(.horizontal, 7).frame(width: 108, height: 70)
-            .modifier(LensSurface(shape: RoundedRectangle(cornerRadius: 25, style: .continuous)))
-            .contentShape(RoundedRectangle(cornerRadius: 25))
+            .frame(minWidth: 36, minHeight: 36).padding(.horizontal, state.fileCount > 1 ? 5 : 0)
+            .modifier(LensSurface(shape: Capsule()))
+            .contentShape(Capsule())
         }.buttonStyle(.plain)
         .accessibilityLabel("Cancel conversion for " + state.name)
         .accessibilityIdentifier("in-place-cancel")
-        .help("Drag back to the center or press Escape to cancel.")
+        .help(showRingHints ? "Drag back to the center or press Escape to cancel." : "")
     }
 
     private func petal(_ index: Int) -> some View {
         let more = state.formats.count > InPlaceRingLayout.limit && index == count - 1
         let format = state.formats[index]
         let selected = state.highlighted == index
-        let angle = InPlaceRingLayout.angle(for: index, count: count)
-        let shape = GlassPetal(angle: angle)
+        let shape = NodeShape(design: state.design)
         return Button {
             if more { state.showsList = true } else { state.select(format) }
         } label: {
-            VStack(spacing: 2) {
-                HStack(spacing: 5) {
-                    Image(systemName: more ? "ellipsis" : format.panelSymbol)
-                        .font(.system(size: 11, weight: .bold))
-                        .frame(width: 20, height: 17)
-                        .background((more ? Color.secondary : format.panelTint).opacity(contrast.increased ? 0 : 0.29),
-                                    in: RoundedRectangle(cornerRadius: 5))
-                    if !more {
-                        Text("\(index + 1)").font(.system(size: 9, weight: .bold, design: .monospaced))
-                            .frame(width: 12, height: 12)
-                            .overlay { RoundedRectangle(cornerRadius: 3).stroke(.primary.opacity(0.40), lineWidth: 0.65) }
-                    }
-                }
-                Text(more ? "More" : format.panelTitle)
-                    .font(.system(size: 15, weight: .semibold, design: .rounded)).lineLimit(1)
+            VStack(spacing: 3) {
+                Image(systemName: more ? "ellipsis" : format.panelSymbol)
+                    .font(.system(size: 13, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                Text(more ? "More" : state.titles[format] ?? format.panelTitle)
+                    .font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    .truncationMode(.tail).padding(.horizontal, 5)
             }
-            .offset(x: cos(angle) * 2, y: sin(angle) * 2)
-            .frame(width: InPlaceRingLayout.petalSize.width, height: InPlaceRingLayout.petalSize.height)
-            .modifier(LensSurface(shape: shape, tint: selected ? .accentColor.opacity(0.52) : nil))
+            .frame(width: state.design.nodeSize.width, height: state.design.nodeSize.height)
+            .overlay(alignment: .trailing) {
+                if state.isKeyboard && !more && state.design != .beads {
+                    Text("\(index + 1)").font(.system(size: 9, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary).padding(.trailing, 7).accessibilityHidden(true)
+                }
+            }
+            .modifier(LensSurface(shape: shape, tint: selected ? .accentColor.opacity(0.42) : nil))
+            .modifier(RingIdentity(id: format.rawValue, namespace: glass, motion: !reduceMotion))
             .overlay {
                 if selected {
-                    shape.stroke(Color.primary, lineWidth: contrast.increased || differentiate ? 3 : 1.8)
+                    shape.stroke(contrast.increased || differentiate ? Color.primary : Color.accentColor.opacity(0.84),
+                                 lineWidth: contrast.increased || differentiate ? 2.5 : 1.2)
                 }
             }
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .scaleEffect(selected && !reduceMotion ? 1.045 : 1)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: selected)
+        .animation(reduceMotion ? nil : RingMotion.focus, value: selected)
         .accessibilityLabel(more ? "More formats" : "Convert to " + format.listTitle)
         .accessibilityHint(more ? "Open the searchable format list." : format.panelHint + " Shortcut \(index + 1).")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(more ? "in-place-more" : "in-place-" + format.rawValue)
-        .help(more ? "Show all formats" : format.panelHint)
+        .help(showRingHints ? (more ? "Show all formats" : format.panelHint) : "")
+    }
+
+    @ViewBuilder private func receipt(_ message: String) -> some View {
+        if state.feedback == .success {
+            SavedCapsule(state: state, message: message)
+                .id(state.session)
+        } else {
+            Label {
+                Text(message).font(.callout.weight(.medium)).lineLimit(4)
+            } icon: {
+                if state.feedback == .progress {
+                    ProgressView().controlSize(.small)
+                } else { Image(systemName: state.feedback.symbol) }
+            }
+            .padding(.horizontal, 15).padding(.vertical, 10)
+            .modifier(LensSurface(shape: RoundedRectangle(cornerRadius: 18)))
+            .frame(maxWidth: 302).accessibilityElement(children: .combine)
+        }
     }
 
     private var formatList: some View {
@@ -343,5 +396,88 @@ struct InPlaceRingContent: View {
         .modifier(LensSurface(shape: RoundedRectangle(cornerRadius: 21)))
         .onAppear { searchFocused = true }
         .accessibilityIdentifier("in-place-format-list")
+    }
+}
+
+private struct RingIdentity: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+    let motion: Bool
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *), motion {
+            content.glassEffectID(id, in: namespace)
+        } else { content }
+    }
+}
+
+private struct SavedCapsule: View {
+    @ObservedObject var state: InPlaceRingState
+    let message: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.inPlaceContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var ink: CGFloat = 0
+    @State private var expanded = false
+    @State private var preview: URL?
+    @State private var drawingToken = UUID()
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ReceiptCheck().trim(from: 0, to: reduceMotion ? 1 : ink)
+                .stroke(contrast.increased ? Color.primary : (colorScheme == .light ? Color(red: 0.05, green: 0.39, blue: 0.29) : .mint),
+                        style: StrokeStyle(lineWidth: 3.25, lineCap: .round, lineJoin: .round))
+                .frame(width: 21, height: 21).frame(width: 42, height: 42)
+                .accessibilityHidden(true)
+            if expanded || reduceMotion {
+                Text(message).font(.callout.weight(.semibold)).lineLimit(2)
+                    .truncationMode(.middle).frame(maxWidth: 184, alignment: .leading)
+                if !state.outputs.isEmpty {
+                    Menu {
+                        Button("Preview") { preview = state.outputs.first }
+                        Button("Reveal in Finder") { state.resultAction(.reveal) }
+                        if state.outputs.count == 1 {
+                            Button("Open") { state.resultAction(.open) }
+                        }
+                        Button(state.outputs.count == 1 ? "Copy File" : "Copy Files") { state.resultAction(.copy) }
+                        Divider()
+                        Button("Dismiss") { state.cancel() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.system(size: 17))
+                            .frame(width: 32, height: 32)
+                    }.menuStyle(.borderlessButton).menuIndicator(.hidden)
+                        .fixedSize().accessibilityLabel("Saved file actions")
+                        .accessibilityIdentifier("saved-file-actions")
+                }
+            }
+        }
+        .padding(.trailing, (expanded || reduceMotion) ? 7 : 0)
+        .clipShape(Capsule())
+        .modifier(LensSurface(shape: Capsule()))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(message)
+        .onHover { state.receiptInteraction($0) }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            state.receiptInteraction(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didEndTrackingNotification)) { _ in
+            state.receiptInteraction(preview != nil)
+        }
+        .quickLookPreview($preview, in: state.outputs)
+        .onChange(of: preview) { _, url in state.receiptInteraction(url != nil) }
+        .onAppear { draw() }
+        .onChange(of: reduceMotion) { _, reduced in if reduced { drawingToken = UUID(); expanded = true } }
+        .onDisappear { drawingToken = UUID() }
+    }
+
+    private func draw() {
+        guard !reduceMotion else { expanded = true; return }
+        let token = UUID()
+        drawingToken = token
+        withAnimation(RingMotion.ink, completionCriteria: .removed) {
+            ink = 1
+        } completion: {
+            guard token == drawingToken else { return }
+            withAnimation(RingMotion.reveal) { expanded = true }
+        }
     }
 }

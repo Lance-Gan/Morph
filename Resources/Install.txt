@@ -1,4 +1,4 @@
-Morph 0.3.0 for Mac
+Morph 0.4.0 for Mac
 Local development build · macOS 14 or later
 
 Install
@@ -18,6 +18,12 @@ Select a local file in Finder, leave the pointer near the selection and press Sh
 If the shortcut is unavailable, open System Settings → Keyboard → Keyboard Shortcuts → Services. Enable “Show Morph Ring” under Files and Folders and choose an unused shortcut.
 
 While Morph is running, Control–Command–M (⌃⌘M) offers another shortcut in Finder. macOS may ask to allow Morph to read Finder’s selection via Automation. Shift-drag and the Finder Service work independently of this optional permission.
+
+Advanced file actions
+
+Choose Advanced in the ring, or press the comma key. Combine selected images into a PDF, export a page range, resize images, copy recognized text or review a presentation outline. Preview result encodes a real temporary file. Save and pin a JPEG recipe to repeat its size, quality and folder in one action.
+
+For mouse-only operation, enable “Open after a pause during a file drag” under Activity → Options. Drag a file away from its start, pause and then move onto a format.
 
 Open the workbench
 

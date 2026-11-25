@@ -18,6 +18,10 @@ struct ContentPicture {
                                         kCGImageSourceThumbnailMaxPixelSize: 1400,
                                         kCGImageSourceCreateThumbnailWithTransform: true]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        self.init(image: image, label: label)
+    }
+
+    init?(image: CGImage, label: String) {
         let buffer = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(buffer, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
         let settings: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.85,
@@ -82,7 +86,9 @@ enum WordReader {
                 let text = paragraph(node)
                 let style = node.descendants(named: "pStyle").first?.value("val")?.lowercased() ?? ""
                 if !text.isEmpty {
-                    if style.hasPrefix("heading") || style == "title" {
+                    if namedSection, style.hasPrefix("heading"), let level = Int(style.dropFirst(7)), level > 1 {
+                        current.blocks.append(.heading(text))
+                    } else if style.hasPrefix("heading") || style == "title" {
                         appendSection()
                         current = ContentSection(title: text, blocks: [])
                         namedSection = true

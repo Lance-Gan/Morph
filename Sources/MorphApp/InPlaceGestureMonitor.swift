@@ -7,6 +7,9 @@ struct FileDragObservation {
     private let start: CGPoint
     private let initialChange: Int
     private let sourcePID: pid_t
+    private var restPoint: CGPoint?
+    private var restBegan: TimeInterval = 0
+    private var restChange: Int?
     private var rejectedChange: Int?
     private var lastDestinationActivity: TimeInterval?
     private(set) var presentedChange: Int?
@@ -20,6 +23,23 @@ struct FileDragObservation {
     func shouldInspect(at point: CGPoint, change: Int, modifierDown: Bool) -> Bool {
         presentedChange == nil && rejectedChange != change && change != initialChange && modifierDown
             && hypot(point.x - start.x, point.y - start.y) >= 6
+    }
+
+    /// A dwell starts only after a new drag has travelled clear of its source.
+    /// Pointer jitter is measured against the anchor, so slow motion cannot accumulate hold time.
+    mutating func restingIntent(at point: CGPoint, change: Int, now: TimeInterval, enabled: Bool) -> Bool {
+        guard enabled, change != initialChange, change != rejectedChange, presentedChange == nil,
+              hypot(point.x - start.x, point.y - start.y) >= 18 else {
+            restPoint = nil
+            return false
+        }
+        if let anchor = restPoint, restChange == change, hypot(anchor.x - point.x, anchor.y - point.y) <= 4 {
+            return now - restBegan >= 0.62
+        }
+        restPoint = point
+        restBegan = now
+        restChange = change
+        return false
     }
 
     mutating func presented(change: Int, now: TimeInterval) {
@@ -56,6 +76,7 @@ final class InPlaceGestureMonitor {
     var observesDrag = true { didSet { if oldValue != observesDrag { configureMonitors() } } }
     var observesRightClick = false { didSet { if oldValue != observesRightClick { configureMonitors() } } }
     var dragModifier: NSEvent.ModifierFlags = .shift { didSet { if oldValue != dragModifier { cancel() } } }
+    var dragDwellEnabled = false { didSet { if oldValue != dragDwellEnabled { cancel() } } }
     var onRightHoldObserved: ((CGPoint) -> Void)?
 
     private let onDrag: ([URL], CGPoint) -> Void
@@ -254,7 +275,11 @@ final class InPlaceGestureMonitor {
         let quartz = NSEvent.ModifierFlags(rawValue: UInt(CGEventSource.flagsState(.combinedSessionState).rawValue))
         let held = NSEvent.modifierFlags.intersection(relevant) == dragModifier || quartz.intersection(relevant) == dragModifier
         let eventHeld = motionIsRecent && lastMotionFlags.intersection(relevant) == dragModifier
-        let inspect = gesture.shouldInspect(at: point, change: change, modifierDown: held || eventHeld)
+        let unmodified = NSEvent.modifierFlags.intersection(relevant).isEmpty
+            && quartz.intersection(relevant).isEmpty && (!motionIsRecent || lastMotionFlags.intersection(relevant).isEmpty)
+        let resting = gesture.restingIntent(at: point, change: change, now: now, enabled: dragDwellEnabled && unmodified)
+        drag = gesture
+        let inspect = gesture.shouldInspect(at: point, change: change, modifierDown: held || eventHeld || resting)
         if diagnostics {
             trace("sample buttons=\(buttons) event=\(motionIsRecent) modifier=\(held) eventModifier=\(eventHeld) change=\(change) inspect=\(inspect) fileType=\(board.availableType(from: [.fileURL]) != nil)")
         }

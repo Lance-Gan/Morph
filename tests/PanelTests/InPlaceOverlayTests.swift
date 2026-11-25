@@ -52,6 +52,10 @@ final class InPlaceOverlayTests: XCTestCase {
         XCTAssertNotNil(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
         XCTAssertEqual(try Data(contentsOf: input), bytes)
         XCTAssertTrue(overlay.state.message?.contains(output.lastPathComponent) == true)
+        XCTAssertTrue(overlay.state.compactReceipt)
+        XCTAssertEqual(overlay.state.outputs, [output])
+        XCTAssertFalse(panel.ignoresMouseEvents)
+        XCTAssertEqual(panel.frame.size, InPlaceRingLayout.receiptSize)
     }
 
     func testMixedSelectionExportsOnlySharedFormatThroughTheRing() async throws {
@@ -76,6 +80,33 @@ final class InPlaceOverlayTests: XCTestCase {
         XCTAssertEqual(Set(outputs).count, 2)
         for url in outputs { XCTAssertEqual(PDFDocument(url: url)?.pageCount, 1) }
         XCTAssertEqual(try [png, jpeg].map { try Data(contentsOf: $0) }, originals)
+    }
+
+    func testMediaSelectionWithoutSharedQuickFormatOpensAdvancedWithComma() async throws {
+        guard let screen = NSScreen.main else { throw XCTSkip("Requires WindowServer.") }
+        let input = try PanelSample.create()
+        defer { try? FileManager.default.removeItem(at: input.deletingLastPathComponent()) }
+        let onePage = try ConversionEngine().convert(input, to: .pdf)
+        let document = try XCTUnwrap(PDFDocument(url: onePage))
+        document.insert(try XCTUnwrap(document.page(at: 0)?.copy() as? PDFPage), at: 1)
+        let multi = input.deletingLastPathComponent().appendingPathComponent("Two pages.pdf")
+        XCTAssertTrue(document.write(to: multi))
+        let model = PanelModel()
+        let overlay = InPlaceOverlay(model: model)
+        defer { overlay.dismiss() }
+        var selected: [URL] = []
+        overlay.onAdvanced = { urls, _ in selected = urls }
+        overlay.show([multi, input], at: CGPoint(x: screen.frame.midX, y: screen.frame.midY), trigger: .shortcut)
+        try await until { overlay.state.offersAdvanced }
+        XCTAssertTrue(overlay.state.formats.isEmpty)
+        let panel = try XCTUnwrap(overlay.panel)
+        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: ",", charactersIgnoringModifiers: ",",
+            isARepeat: false, keyCode: 43))
+        panel.sendEvent(event)
+        XCTAssertEqual(selected, [multi, input])
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertTrue(model.jobs.isEmpty)
     }
 
     func testStaleDetectionAndDragReleaseLeaveNoJobOrVisibleRing() async throws {

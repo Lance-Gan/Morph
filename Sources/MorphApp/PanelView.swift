@@ -57,7 +57,7 @@ extension Notification.Name {
 }
 
 private enum PanelSheet: String, Identifiable {
-    case activity, options, slides
+    case activity, options, slides, advanced
     var id: String { rawValue }
 }
 
@@ -70,7 +70,7 @@ struct PanelView: View {
     @State private var preview: URL?
     @State private var recentFormat: OutputFormat?
 
-    private var radial: Bool { model.phase == .ready && !compact }
+    private var radial: Bool { model.phase == .ready && !model.formats.isEmpty && !compact }
     private var selection: String {
         model.files.count == 1 ? model.files[0].lastPathComponent : "\(model.files.count) files"
     }
@@ -167,11 +167,20 @@ struct PanelView: View {
                         Button("Cancel") { sheet = nil }.keyboardShortcut(.cancelAction)
                     }.padding(18)
                     Divider()
-                    SlideConfiguration(model: model) {
-                        sheet = nil
-                        model.convert(to: .pptx)
+                    ScrollView {
+                        PresentationEditor(files: model.files, initial: model.contentOptions) { settings in
+                            sheet = nil
+                            _ = model.enqueueConfigured(model.files, format: .pptx, directory: model.outputDirectory,
+                                                        quality: model.jpegQuality, options: settings, focus: true)
+                        }.padding(18)
                     }
-                }.frame(minWidth: 450, idealWidth: 500, minHeight: 320, idealHeight: 410)
+                }.frame(minWidth: 450, idealWidth: 500, minHeight: 390, idealHeight: 500)
+            case .advanced:
+                AdvancedConversion(model: model, inputs: model.files) { id in
+                    model.focus(id)
+                    sheet = nil
+                } close: { sheet = nil }
+                    .frame(minWidth: 440, minHeight: 460)
             }
         }
         .alert("Reading a selection", isPresented: $model.busyNotice) {
@@ -244,7 +253,7 @@ struct PanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(selection).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             HStack {
-                Text("Choose a format").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text(formats.isEmpty ? "File actions" : "Choose a format").font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button { compact = false } label: { Label("Petals", systemImage: "circle.hexagongrid") }
                     .accessibilityLabel("Show petal menu")
@@ -270,6 +279,7 @@ struct PanelView: View {
                     .accessibilityIdentifier("convert-" + f.rawValue)
             }
             HStack {
+                Button("File actions…") { sheet = .advanced }
                 Button("Preview") { preview = model.files.first }.keyboardShortcut("p", modifiers: [])
                 Button("Conversion options…") { sheet = .options }.accessibilityIdentifier("show-options")
             }.padding(.top, 4)
@@ -289,8 +299,8 @@ struct PanelView: View {
                 .font(.title.bold()).accessibilityAddTraits(.isHeader)
             if model.phase == .running, !model.files.isEmpty {
                 if model.files.count > 1 {
-                    ProgressView(value: Double(model.currentIndex), total: Double(model.files.count))
-                    Text("File \(model.currentIndex + 1) of \(model.files.count)").font(.callout.monospacedDigit())
+                    ProgressView(value: Double(model.currentIndex), total: Double(model.focusedJob?.outputCount ?? model.files.count))
+                    Text("Output \(model.currentIndex + 1) of \(model.focusedJob?.outputCount ?? model.files.count)").font(.callout.monospacedDigit())
                 } else if model.focusedJob?.status != .queued { ProgressView().controlSize(.small) }
                 if model.focusedJob?.status == .queued && model.queuePaused {
                     Button("Resume queue") { model.setQueuePaused(false) }
@@ -357,64 +367,5 @@ struct PanelView: View {
                     .accessibilityLabel("Conversion options")
             }
         }.font(.caption).foregroundStyle(.secondary).padding(.horizontal, 3)
-    }
-}
-
-private struct SlideConfiguration: View {
-    @ObservedObject var model: PanelModel
-    let export: () -> Void
-    @State private var outline: [String]?
-    @State private var error = ""
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(model.files.first?.lastPathComponent ?? "Document")
-                .font(.headline).lineLimit(1).truncationMode(.middle)
-            if model.files.count > 1 {
-                Text("Previewing the first of \(model.files.count) documents. These settings apply to each presentation.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            HStack {
-                Picker("Style", selection: $model.contentOptions.style) {
-                    Text("Studio").tag(SlideStyle.studio)
-                    Text("Paper").tag(SlideStyle.paper)
-                }
-                Picker("Density", selection: $model.contentOptions.density) {
-                    Text("Standard").tag(SlideDensity.standard)
-                    Text("Concise").tag(SlideDensity.concise)
-                }
-            }
-            Text("Document outline").font(.headline)
-            if let outline {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(outline.enumerated()), id: \.offset) { index, title in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text("\(index + 1)").monospacedDigit().foregroundStyle(.secondary)
-                                Text(title).textSelection(.enabled)
-                            }
-                        }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                }
-                if outline.isEmpty { Text("No readable headings were found.").foregroundStyle(.secondary) }
-            } else if !error.isEmpty {
-                Text(error).foregroundStyle(.secondary).textSelection(.enabled)
-            } else { ProgressView("Reading document…").controlSize(.small) }
-            Spacer(minLength: 0)
-            HStack {
-                Text("Editable PowerPoint · Local export").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Button("Export slides", action: export).buttonStyle(.borderedProminent)
-                    .disabled(outline?.isEmpty != false)
-            }
-        }.padding(18)
-        .task(id: model.files.first) {
-            do { outline = try await model.outlinePreview() }
-            catch {
-                if !Task.isCancelled {
-                    self.error = (error as? LocalizedError)?.errorDescription
-                        ?? "The outline could not be read. Check that the document opens and try again."
-                }
-            }
-        }
     }
 }

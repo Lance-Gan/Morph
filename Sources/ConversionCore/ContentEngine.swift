@@ -3,19 +3,48 @@ import PDFKit
 
 public enum SlideStyle: String, CaseIterable, Codable, Sendable { case studio, paper }
 public enum SlideDensity: String, CaseIterable, Codable, Sendable { case concise, standard }
+public enum SlideMode: String, CaseIterable, Codable, Sendable { case faithful, presentation, visualCopy }
+public enum SlideAudience: String, CaseIterable, Codable, Sendable { case general, technical }
+public enum SlidePurpose: String, CaseIterable, Codable, Sendable { case briefing, evidenceReview }
+
 public struct ContentOptions: Codable, Equatable, Sendable {
     public var style: SlideStyle
     public var density: SlideDensity
-    public init(style: SlideStyle = .studio, density: SlideDensity = .standard) {
+    public var mode: SlideMode
+    public var audience: SlideAudience
+    public var purpose: SlidePurpose
+    public var targetSlides: Int
+    public var editedTitles: [String]
+
+    public init(style: SlideStyle = .studio, density: SlideDensity = .standard, mode: SlideMode = .faithful,
+                audience: SlideAudience = .general, purpose: SlidePurpose = .briefing,
+                targetSlides: Int = 6, editedTitles: [String] = []) {
         self.style = style
         self.density = density
+        self.mode = mode
+        self.audience = audience
+        self.purpose = purpose
+        self.targetSlides = targetSlides
+        self.editedTitles = editedTitles
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(style: try c.decodeIfPresent(SlideStyle.self, forKey: .style) ?? .studio,
+                  density: try c.decodeIfPresent(SlideDensity.self, forKey: .density) ?? .standard,
+                  mode: try c.decodeIfPresent(SlideMode.self, forKey: .mode) ?? .faithful,
+                  audience: try c.decodeIfPresent(SlideAudience.self, forKey: .audience) ?? .general,
+                  purpose: try c.decodeIfPresent(SlidePurpose.self, forKey: .purpose) ?? .briefing,
+                  targetSlides: try c.decodeIfPresent(Int.self, forKey: .targetSlides) ?? 6,
+                  editedTitles: try c.decodeIfPresent([String].self, forKey: .editedTitles) ?? [])
     }
 }
 
 enum ContentError: LocalizedError {
-    case unsupported, package, noText, locked, limit, verification
+    case staleOutline, unsupported, package, noText, locked, limit, verification
     var errorDescription: String? {
         switch self {
+        case .staleOutline: "The slide plan changed. Review the outline again before exporting."
         case .unsupported: "Choose a PDF or a Word document (.docx)."
         case .package: "This document is damaged, encrypted, or uses an unsupported package format."
         case .noText: "No readable content was found. Try a higher-resolution scan or a document with selectable text."
@@ -27,6 +56,7 @@ enum ContentError: LocalizedError {
 }
 
 enum ContentBlock {
+    case heading(String)
     case text(String)
     case table([[String]])
     case picture(ContentPicture)
@@ -46,15 +76,39 @@ public struct ContentEngine: Sendable {
     private let fileLimit = 48 * 1024 * 1024
 
     public func targets(for input: URL) throws -> [OutputFormat] {
+        try inspect(input).formats
+    }
+
+    public func inspect(_ input: URL) throws -> (isPDF: Bool, formats: [OutputFormat]) {
         let data = try LocalFileIO.read(input, limit: fileLimit)
-        if data.starts(with: "%PDF-".utf8) {
+        let isPDF = data.starts(with: "%PDF-".utf8)
+        if isPDF {
             _ = try checkedPDF(data)
         } else if data.starts(with: [0x50, 0x4b, 0x03, 0x04]) {
             let package = try OfficePackage(data)
-            guard package.entries["word/document.xml"] != nil else { return [] }
+            guard package.entries["word/document.xml"] != nil else { return (false, []) }
             _ = try WordReader.mainDocument(package)
-        } else { return [] }
-        return [.pptx, .markdown, .opml]
+        } else { return (false, []) }
+        return (isPDF, [.pptx, .markdown, .opml])
+    }
+
+    public func presentationModes(for input: URL) throws -> [SlideMode] {
+        guard try targets(for: input).contains(.pptx) else { return [] }
+        return try LocalFileIO.read(input, limit: fileLimit).starts(with: "%PDF-".utf8)
+            ? [.faithful, .presentation, .visualCopy] : [.faithful, .presentation]
+    }
+
+    public func slideOutline(for input: URL, options: ContentOptions) throws -> [String] {
+        try presentation(for: input, options: options).titles
+    }
+
+    private func presentation(for input: URL, options: ContentOptions) throws -> EditablePresentation {
+        if options.mode == .visualCopy {
+            let data = try LocalFileIO.read(input, limit: fileLimit)
+            guard data.starts(with: "%PDF-".utf8) else { throw ContentError.unsupported }
+            return try EditablePresentation(pageImages: PDFContentReader.visualPages(checkedPDF(data)), options: options)
+        }
+        return try EditablePresentation(read(input), options: options)
     }
 
     public func outline(for input: URL) throws -> [String] {
@@ -70,18 +124,18 @@ public struct ContentEngine: Sendable {
         case .opml: ext = "opml"
         default: throw ContentError.unsupported
         }
-        let document = try read(input)
         return try LocalFileIO.publish(input: input, directory: directory, fileExtension: ext) { staged in
             switch format {
             case .pptx:
-                let presentation = try EditablePresentation(document, options: options)
+                let presentation = try presentation(for: input, options: options)
                 try presentation.data().write(to: staged)
                 try presentation.verify(Data(contentsOf: staged))
             case .markdown:
-                let markdown = document.markdown
+                let markdown = try read(input).markdown
                 try Data(markdown.utf8).write(to: staged)
                 guard try String(contentsOf: staged, encoding: .utf8) == markdown else { throw ContentError.verification }
             case .opml:
+                let document = try read(input)
                 try Data(document.opml.utf8).write(to: staged)
                 let xml = try officeXML(Data(contentsOf: staged))
                 guard xml.rootElement()?.name == "opml",
@@ -126,12 +180,29 @@ func officeXML(_ data: Data) throws -> XMLDocument {
 }
 
 extension ContentDocument {
+    // Exporters share the same inferred hierarchy and source sequence.
+    var slideSections: [ContentSection] {
+        sections.flatMap { source -> [ContentSection] in
+            var current = ContentSection(title: source.title, blocks: [])
+            var groups = [ContentSection]()
+            for block in source.blocks {
+                if case let .heading(name) = block {
+                    if !current.blocks.isEmpty { groups.append(current) }
+                    current = ContentSection(title: name, blocks: [])
+                } else { current.blocks.append(block) }
+            }
+            if !current.blocks.isEmpty || groups.isEmpty { groups.append(current) }
+            return groups
+        }
+    }
+
     var markdown: String {
         var lines = ["# " + markdownText(title)]
         for section in sections {
             lines.append("## " + markdownText(section.title))
             for block in section.blocks {
                 switch block {
+                case let .heading(title): lines.append("### " + markdownText(title))
                 case let .chart(chart): lines.append(markdownTable(chart.rows))
                 case let .text(text): lines.append(markdownText(text))
                 case let .picture(picture):
@@ -145,14 +216,23 @@ extension ContentDocument {
 
     var opml: String {
         let sectionsXML = sections.map { section in
-            let leaves = section.blocks.flatMap { block -> [String] in
+            var leaves = "", subheading = false
+            for block in section.blocks {
+                let content: [String]
                 switch block {
-                case let .text(text): return [text]
-                case let .picture(picture): return [picture.label]
-                case let .chart(chart): return chart.rows.map { $0.joined(separator: " · ") }
-                case let .table(rows): return rows.map { $0.joined(separator: " · ") }
+                case let .heading(title):
+                    if subheading { leaves += "</outline>" }
+                    leaves += "<outline text=\"\(xmlText(title))\">"
+                    subheading = true
+                    continue
+                case let .text(text): content = [text]
+                case let .picture(picture): content = [picture.label]
+                case let .chart(chart): content = chart.rows.map { $0.joined(separator: " · ") }
+                case let .table(rows): content = rows.map { $0.joined(separator: " · ") }
                 }
-            }.map { "<outline text=\"\(xmlText($0))\"/>" }.joined()
+                leaves += content.map { "<outline text=\"\(xmlText($0))\"/>" }.joined()
+            }
+            if subheading { leaves += "</outline>" }
             return "<outline text=\"\(xmlText(section.title))\">\(leaves)</outline>"
         }.joined()
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><opml version=\"2.0\"><head><title>\(xmlText(title))</title></head><body>\(sectionsXML)</body></opml>"
