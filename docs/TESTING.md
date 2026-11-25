@@ -1,5 +1,15 @@
 # Morph verification
 
+## Build 5 candidate on the M4 Mac
+
+A clean `git archive c3e4a1b` compiled all 81 XCTest cases with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. With `MORPH_RUN_BENCHMARKS=1` and `MORPH_CONTENT_CAPTURE_DIR` set to a new directory in the archive, the command below ran 71 distinct cases, zero failures and zero skips, in 99.680 s. Comparison against `xcrun swift test list -c release --skip-build` identified the other ten tests exactly. They comprise the four in-place overlay cases, three panel rendering cases, one material capture, the event monitor installation test and the actionable-petals timing test. Those cases and the external Finder drivers await an unlocked console on build 5.
+
+```sh
+xcrun swift test -c release --skip-build --skip 'InPlaceOverlayTests|PanelRenderTests|testCaptureInPlaceMaterialAndClearWindow|testIndependentMonitorInstallationAndTeardown|testSelectionToActionablePetals'
+```
+
+The new coverage includes independent PNG/JPEG pixel comparison, specific PDF page identity, transparency, OCR publishing to an isolated AppKit pasteboard, short/long PDF and batch limits, and changing the slide theme while keeping edited titles. The advanced UI driver also compiled with Xcode `build-for-testing`. Logs, the inventory, package verification and artifact hashes are local under `build/evidence/v04/build5/`. An earlier incremental run in a reused temporary build directory failed with Foundation lookup errors. Its fresh rebuild and the later independent archive both passed. [Inspector evidence](V04_ADVANCED_QA.md) · [Installed package](INSTALL_QA.md)
+
 ## 0.4 reviewed Release on macOS 26.6.1
 
 On the M4 Mac, a fresh `git archive` of product commit `fcbf508eb95aedbdce434601047201e7a907cfbf` compiled with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. The first compilation without `-enable-testing` exposed the Release configuration's disabled `@testable` imports. The corrected build exited 0. The same archived test binary ran both complementary selections below. All **75 distinct XCTest cases passed** with zero skipped. The Release suite and external application UI drivers run in separate processes.

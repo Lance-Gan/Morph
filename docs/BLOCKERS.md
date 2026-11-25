@@ -35,6 +35,8 @@ On November 25 the retry measured the current generated Desktop icon at (670, 37
 
 ### 0.4 private transport checkpoint
 
+The build 5 candidate subsequently compiled and passed its offscreen checks. After ejection and verification, a fresh console observation still reported on-console 1 and locked 1. The build 5 GUI drivers were compiled. No input was sent to the lock screen. The original v0.4 films are tied to build 4.
+
 Two bounded IPv4 pushes of Finder evidence commit `990c601` and a subsequent IPv6 push reached their time limits. After those attempts GitHub's authenticated API returned `Lance-Gan`, `Lance-Gan/Morph`, `PRIVATE` and remote tip `b5200809b399f1ef80142bd78bd066103f1ebc50`. The local product source and the earlier design milestone are already reachable from that remote tip. The newest movies and acceptance changes were still local at this check. See STATUS for subsequent receipts.
 
 Transport recovered on November 26. The official HTTPS Git service responded to both address families. The confirmed owner and private branch accepted a normal IPv6 HTTP/1.1 fast-forward, with a command-scoped 8 MiB POST buffer for the 2.17 MB pack. The push exited 0 and the independent API readback matched `d390054cb09222ffb3a0df64c1b428b019dd5391`. The earlier timeouts have no confirmed single cause.

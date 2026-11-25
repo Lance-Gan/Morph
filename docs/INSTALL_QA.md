@@ -82,3 +82,15 @@ The 3,881,392-byte candidate disk image (`2d14be7d4e9c92b3ac37676533a539ae7dbb6a
 ### Reviewed build 4
 
 The reviewed disk image is `build/Morph-0.4.0-macOS-dev.dmg`, SHA-256 `abb39cb1a35a6b581cefd83e3dcc54cb24f2a1e4a09de2d63b8aa7b0c9718a10`. The read-only mounted app, extracted ZIP, temporary Applications install and local build had identical files. The mounted, installed and locally linked bundles passed deep strict signing. Both executable architectures were present. `build/evidence/v04/reviewed-installed-path.txt` identifies the temporary installation for runtime testing. Earlier recordings should be attributed to their respective installer receipts. Local building and installation used ad-hoc signing.
+
+### Build 5 candidate
+
+On November 26 the archive of `c3e4a1b3d056e19242396125c2f78d2242267f95` produced a separate 0.4.0 build 5 developer image. The package script exited 0. The image verified and mounted read-only. Its app was copied to a new temporary Applications directory. That copy, the mounted bundle, the extracted ZIP and the local build had identical files, passed deep strict codesign and contained arm64 and x86_64. After ejecting the volume, the installed copy passed the signature check again.
+
+| Artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build5/Morph-0.4.0-build5-macOS-dev.dmg` | `38035df7b8ffeb8b72faf5de90c8b76384190471dd7744b575f706f044be8849` |
+| `build/candidates/0.4.0-build5/Morph-dev.zip` | `2c036d1d2d38423e05c12e4e46887c5bbd36f23006a39c9667c0b6d0d60f07aa` |
+| Independently installed executable | `ce31cf020dcceee87a8a6a0d3348a29e4826c04424ea162bf3b480a9581b2711` |
+
+The sibling `Morph.app` in the candidate directory links to the installed copy. Its path and install log are under `build/evidence/v04/build5/`. The build 4 artifact remains available at its earlier path so that its five existing films can still be reproduced against the same bits. Launch and GUI acceptance of build 5 require an unlocked session.

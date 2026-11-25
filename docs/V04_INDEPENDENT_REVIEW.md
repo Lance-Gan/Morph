@@ -1,5 +1,11 @@
 # Independent product and engineering review
 
+## Build 5 candidate
+
+Independent code and test review of `c3e4a1b` confirmed that visual style is excluded from the outline request and remains part of the PowerPoint encoding request. Two separately unzipped decks retained the edited title and changed theme. The media eligibility checks cover generated 160-, 161- and 1,000-page documents and oversized image selections. The inspector's invalid-size controls have compiled GUI assertions. Build 4's preview movie shows the earlier enabled Export button and cannot verify the new behavior.
+
+The build 5 archive enumerated 81 XCTest cases and ran 71 in the locked session. The ten deferred cases and all seven external installed recording scenarios remain outstanding. The mounted package, separately installed executable and ZIP were compared before and after ejecting the image. Build 5 is a separately identifiable engineering candidate. The media review below describes build 4. [Build 5 tests](TESTING.md) · [Install verification](INSTALL_QA.md)
+
 Review on 2026-11-25 and 2026-11-26 against the two source briefs, the independent task files, current implementation, actual converted files, native captures, test logs, release packaging and the private-branch receipt. The review treats the five diagrams as concepts for behavior. The actual shipped material, geometry and motion are judged on real output.
 
 | Requirements | Observed evidence | Disposition |

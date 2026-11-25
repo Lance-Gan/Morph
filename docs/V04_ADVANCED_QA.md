@@ -30,10 +30,13 @@ The standalone slides UI attempt ended before the editor became visible. A read-
 
 At 00:00 local time on November 26 the compiled QA recorder's read-only `--can-drive` preflight returned 77. It started no UI test. The shell runner also requires the verified ephemeral argument on the target process, stops the recording and test children it launched on exit, and treats a missing requested film or stop marker as incomplete.
 
-After the final build-for-testing succeeded, invoking the complete `scripts/test-advanced-ui.sh run` with the slides scenario on the locked console also exited 77 before XCTest started. The operator log is `build/evidence/v04/advanced/locked-guard.log`. After a normal unlock, resume with the installed, ephemeral Release and the bundled synthetic fixtures:
+After the build 4 driver compiled, invoking `scripts/test-advanced-ui.sh run` with the slides scenario on the locked console exited 77 before XCTest started. The log is `build/evidence/v04/advanced/locked-guard.log`. For the current build 5 driver, use the app from the separate build 5 installation. Start it in an unlocked session with any earlier test copy already quit. The launch flags apply to this QA process. The runner requires exactly one Morph instance and checks its bundle path.
 
 ```sh
-export MORPH_EXPECTED_APP="$(cat build/evidence/v04/reviewed-installed-path.txt)"
+export MORPH_EXPECTED_APP="$(cat build/evidence/v04/build5/installed-path.txt)"
+open -g "$MORPH_EXPECTED_APP" --args --morph-ephemeral-workflow -dragDwellEnabled YES -observeRightHold YES
+scripts/test-advanced-ui.sh build
+scripts/test-finder-drag.sh build
 MORPH_ADVANCED_SCENARIO=slides scripts/test-advanced-ui.sh run
 MORPH_ADVANCED_SCENARIO=media scripts/test-advanced-ui.sh run
 MORPH_ADVANCED_SCENARIO=settings scripts/test-advanced-ui.sh run

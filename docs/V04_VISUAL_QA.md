@@ -1,5 +1,7 @@
 # Morph 0.4 visual and interaction checks
 
+The installed Finder frames and films on this page are build 4 evidence. The new build 5 executable changes inspector validation, slide editing and the eligible ring actions. Its independent release package is identified in the install record. All seven installed recording scenarios must be exercised against that executable to claim final-build coverage. [Installer identities](INSTALL_QA.md) · [Current status](STATUS.md)
+
 The comparison was run on an Apple Silicon Mac with one 1512 × 982 pt Retina display under macOS 26.6.1. Candidate images below use an actual NSPanel, SwiftUI glass and WindowServer capture. Patterned, white and dark canvases in the material tests are generated backdrops. Finder movies show a real file selection and a native drag. The five user diagrams supplied the action concept and feedback sequence. [Candidate findings](V04_VISUAL_RESEARCH.md)
 
 | Surface or state | Inspect | Observed |
@@ -14,7 +16,7 @@ The comparison was run on an Apple Silicon Mac with one 1512 × 982 pt Retina di
 
 The first integrated 0.4 developer image (SHA-256 beginning `44069203`) was mounted read-only, copied into a fresh temporary Applications folder, verified with deep strict codesign, ejected and then launched. A real Shift drag delivered a decoded PNG in 23.316 s for the full UI-test case, including XCTest setup and movement. An unmodified dwell completed the same route in 57.817 s, and the native context menu check passed in 10.101 s. The first shortcut movie showed the panel appearing despite its absence from XCUIApplication.windows. The driver now also checks the tested process’s actual WindowServer geometry. [Gesture findings and physical desktop limits](GESTURE_RESEARCH.md)
 
-## Installed final build
+## Installed build 4
 
 The final read-only DMG had SHA-256 `abb39cb1a35a6b581cefd83e3dcc54cb24f2a1e4a09de2d63b8aa7b0c9718a10`. The copies below were recorded against its ejected, installed app in memory-only QA mode. ScreenCaptureKit included the generated Finder window and Morph's ring and omitted audio. Raw log names are under `build/evidence/v04/finder/`.
 
