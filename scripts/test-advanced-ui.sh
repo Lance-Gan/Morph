@@ -30,7 +30,7 @@ run)
     export TEST_RUNNER_MORPH_ADVANCED_SCENARIO="${MORPH_ADVANCED_SCENARIO:-all}"
     case "$TEST_RUNNER_MORPH_ADVANCED_SCENARIO" in
         all) clips=(encoded-preview editable-slides ring-settings);;
-        media) clips=(encoded-preview);;
+        media|preset) clips=(encoded-preview);;
         slides) clips=(editable-slides);;
         settings) clips=(ring-settings);;
         *) exit 2;;
@@ -55,7 +55,15 @@ run)
             "$qa/record" "$root" "$MORPH_EXPECTED_APP" "$clip" > "$root/$clip.log" 2>&1 &
             recorder=$!
             while kill -0 "$job" 2>/dev/null && ! grep -Fq "MORPH_ADVANCED_SIGNAL $clip.stop" "$root/xcode.log"; do
-                for photo in advanced-options actual-preview slide-outline invalid-image-size ring-preferences; do
+                if [[ "$clip" == editable-slides && ! -f "$root/title-edit.done" ]] && grep -Fq "MORPH_ADVANCED_SIGNAL title-edit.requested" "$root/xcode.log"; then
+                    "$qa/record" "$root" "$MORPH_EXPECTED_APP" --edit-title
+                    touch "$root/title-edit.done"
+                fi
+                if [[ "$clip" == encoded-preview && ! -f "$root/preset-expansion.done" ]] && grep -Fq "MORPH_ADVANCED_SIGNAL preset-expansion.requested" "$root/xcode.log"; then
+                    "$qa/record" "$root" "$MORPH_EXPECTED_APP" --expand-preset
+                    touch "$root/preset-expansion.done"
+                fi
+                for photo in advanced-options actual-preview slide-outline invalid-image-size ring-preferences ring-pinned-preset; do
                     if [[ ! -f "$root/$photo.requested" ]] && grep -Fq "MORPH_ADVANCED_SIGNAL $photo.requested" "$root/xcode.log"; then
                         touch "$root/$photo.requested"
                     fi

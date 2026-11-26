@@ -27,8 +27,9 @@ final class AdvancedTests: XCTestCase {
             $0.bundleURL?.resolvingSymlinksInPath().path == bundle.path
         })
         FileHandle.standardError.write(Data("MORPH_ADVANCED_PID \(process.processIdentifier)\n".utf8))
-        addUIInterruptionMonitor(withDescription: "Stop before interacting with any unexpected dialog") { _ in
-            FileHandle.standardError.write(Data("MORPH_ADVANCED_SYSTEM_DIALOG\n".utf8))
+        addUIInterruptionMonitor(withDescription: "Stop before interacting with any unexpected dialog") { dialog in
+            let hasFileChooser = dialog.buttons["Open"].exists || dialog.buttons["Save"].exists
+            FileHandle.standardError.write(Data("MORPH_ADVANCED_SYSTEM_DIALOG fileChooser=\(hasFileChooser)\n".utf8))
             Darwin._exit(78)
         }
 
@@ -44,7 +45,7 @@ final class AdvancedTests: XCTestCase {
         func button(_ id: String) -> XCUIElement { app.buttons[id].firstMatch }
         func click(_ element: XCUIElement) throws {
             guard element.waitForExistence(timeout: 4) else {
-                FileHandle.standardError.write(Data(("MORPH_QA_TREE " + app.debugDescription + "\n").utf8))
+                FileHandle.standardError.write(Data(("MORPH_QA_TREE " + app.windows.firstMatch.debugDescription + "\n").utf8))
                 throw NSError(domain: "Morph.QA", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing control: \(element)"])
             }
             XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.processIdentifier, process.processIdentifier)
@@ -70,7 +71,7 @@ final class AdvancedTests: XCTestCase {
         }
 
         let scenario = try XCTUnwrap(env["MORPH_ADVANCED_SCENARIO"])
-        if scenario == "media" || scenario == "all" {
+        if ["media", "preset", "all"].contains(scenario) {
             let input = folder.appendingPathComponent("Coastal contours.png")
             let original = try Data(contentsOf: input)
             try await open(input)
@@ -97,21 +98,28 @@ final class AdvancedTests: XCTestCase {
             try click(button("Preview result"))
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "value CONTAINS ' encoded' OR label CONTAINS ' encoded'")).firstMatch.waitForExistence(timeout: 6))
             try await capture("actual-preview")
-            let preset = app.disclosureTriangles["Save as a ring preset"].firstMatch
-            XCTAssertTrue(preset.waitForExistence(timeout: 5))
-            try requireUnlocked()
-            preset.coordinate(withNormalizedOffset: .init(dx: 0.025, dy: 0.5)).click()
-            let nameField = app.textFields.matching(NSPredicate(format: "placeholderValue == %@ OR label == %@", "Client JPEG", "Preset name")).firstMatch
-            let openedPreset = nameField.waitForExistence(timeout: 3)
-            FileHandle.standardError.write(Data(("MORPH_ADVANCED_TRIANGLE " + String(describing: preset.value) + "\n").utf8))
-            if openedPreset {
-                try click(nameField)
+            var openedPreset = false
+            if scenario == "preset" || scenario == "all" {
+                let preset = app.disclosureTriangles["Save as a ring preset"].firstMatch
+                XCTAssertTrue(preset.waitForExistence(timeout: 5))
                 try requireUnlocked()
-                nameField.typeText("Client JPEG")
-                try click(button("Save and pin"))
-                FileHandle.standardError.write(Data("MORPH_ADVANCED_PRESET saved\n".utf8))
-            } else {
-                FileHandle.standardError.write(Data("MORPH_ADVANCED_PRESET editor-not-accessible\n".utf8))
+                preset.coordinate(withNormalizedOffset: .init(dx: 0.025, dy: 0.5)).click()
+                let nameField = app.textFields.matching(NSPredicate(format: "placeholderValue == %@ OR label == %@", "Client JPEG", "Preset name")).firstMatch
+                openedPreset = nameField.waitForExistence(timeout: 2)
+                if !openedPreset {
+                    try marker("preset-expansion.requested")
+                    openedPreset = nameField.waitForExistence(timeout: 8)
+                }
+                FileHandle.standardError.write(Data(("MORPH_ADVANCED_TRIANGLE " + String(describing: preset.value) + "\n").utf8))
+                if openedPreset {
+                    try click(nameField)
+                    try requireUnlocked()
+                    nameField.typeText("Client JPEG")
+                    try click(button("Save and pin"))
+                    FileHandle.standardError.write(Data("MORPH_ADVANCED_PRESET saved\n".utf8))
+                } else {
+                    FileHandle.standardError.write(Data("MORPH_ADVANCED_PRESET editor-not-accessible\n".utf8))
+                }
             }
             try click(button("Export"))
             let result = folder.appendingPathComponent("Coastal contours.jpg")
@@ -122,13 +130,16 @@ final class AdvancedTests: XCTestCase {
             XCTAssertEqual(raster.width, 640)
             XCTAssertEqual(try Data(contentsOf: input), original)
             try marker("encoded-preview.stop")
-            XCTAssertTrue(openedPreset, "The native disclosure arrow should expose the preset-name editor.")
+            if scenario != "media" {
+                XCTAssertTrue(openedPreset, "The native disclosure arrow should expose the preset-name editor.")
+            }
 
         }
         if scenario == "slides" || scenario == "all" {
             let doc = folder.appendingPathComponent("Coastal measurements.docx")
             let saved = try Data(contentsOf: doc)
             try await open(doc)
+            if button("Close file actions").exists { try click(button("Close file actions")) }
             if !button("File actions…").exists { try click(button("more-actions")) }
             try click(button("File actions…"))
             let export = button("Export PowerPoint")
@@ -138,15 +149,19 @@ final class AdvancedTests: XCTestCase {
             try await beginFilm("editable-slides")
             let mode = app.descendants(matching: .any).matching(identifier: "Presentation").firstMatch
             try click(mode)
-            let style = app.popUpButtons["Style"].firstMatch
-            try click(style)
-            try click(app.menuItems["Studio"].firstMatch)
+            let style = app.popUpButtons.matching(NSPredicate(format: "value IN %@", ["Studio", "Paper"])).firstMatch
+            if style.value as? String != "Studio" {
+                try click(style)
+                try click(app.menuItems["Studio"].firstMatch)
+            }
             let title = app.textFields["slide-title-1"].firstMatch
             try click(title)
-            try requireUnlocked()
-            title.typeKey("a", modifierFlags: .command)
-            try requireUnlocked()
-            title.typeText("Coastal field briefing")
+            try marker("title-edit.requested")
+            let deadline = ContinuousClock.now + .seconds(10)
+            while !FileManager.default.fileExists(atPath: folder.appendingPathComponent("title-edit.done").path), ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(70))
+            }
+            XCTAssertEqual(title.value as? String, "Coastal field briefing")
             try click(style)
             try click(app.menuItems["Paper"].firstMatch)
             XCTAssertEqual(title.value as? String, "Coastal field briefing")
@@ -167,9 +182,10 @@ final class AdvancedTests: XCTestCase {
             try click(button("show-activity"))
             try click(app.descendants(matching: .any).matching(identifier: "Options").firstMatch)
             // Scroll only the QA settings sheet. The persisted workflow is isolated by the launch argument.
-            let pinScope = app.popUpButtons["Customize ring for"].firstMatch
+            let ringScopes = NSPredicate(format: "value IN %@", ["Images", "PDFs", "Documents", "Mixed files"])
+            let pinScope = app.popUpButtons.matching(ringScopes).firstMatch
             XCTAssertTrue(pinScope.waitForExistence(timeout: 5))
-            let scrollArea = app.scrollViews.containing(.popUpButton, identifier: "Customize ring for").firstMatch
+            let scrollArea = app.scrollViews.containing(ringScopes).firstMatch
             for _ in 0..<8 where !pinScope.isHittable {
                 try requireUnlocked()
                 scrollArea.scroll(byDeltaX: 0, deltaY: -140)
@@ -177,6 +193,18 @@ final class AdvancedTests: XCTestCase {
             XCTAssertTrue(pinScope.isHittable)
             try await beginFilm("ring-settings")
             try await capture("ring-preferences")
+            let pinned = app.staticTexts["1. Client JPEG"].firstMatch
+            if pinned.exists {
+                for _ in 0..<5 where !pinned.isHittable {
+                    try requireUnlocked()
+                    scrollArea.scroll(byDeltaX: 0, deltaY: -140)
+                }
+                if pinned.isHittable {
+                    try requireUnlocked()
+                    scrollArea.scroll(byDeltaX: 0, deltaY: -155)
+                    try await capture("ring-pinned-preset")
+                }
+            }
             try marker("ring-settings.stop")
             try click(button("Done"))
         }

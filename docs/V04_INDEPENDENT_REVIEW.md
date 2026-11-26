@@ -6,6 +6,8 @@ Independent code and test review of `c3e4a1b` confirmed that visual style is exc
 
 The three Release logs from the same build 5 archive contain all 81 unique passing XCTest names. After unlock, nine native window tests completed in 16.155 s, including the real key-driven JPEG benchmark and the material captures. The automatically captured panels use generated backgrounds. The installed Finder and inspector recordings exercise separate user workflows. The mounted package, separately installed executable and ZIP were compared before and after ejecting the image. Build 5 is a separately identifiable engineering candidate. The media review below describes build 4. [Build 5 tests](TESTING.md) · [Install verification](INSTALL_QA.md)
 
+Build 5 installed evidence now includes A/C/D/E in real Finder, F's decoded JPEG preview, and G's editable PowerPoint. The underlying five-slide deck was independently opened to confirm the edited title was DrawingML text and the chosen Paper fill was present. All four Finder films were reviewed against the generated fixture. The additional dark Finder trial restored the original system appearance. Physical Desktop B reached the ring before macOS requested access; no decoded output qualified the diagnostic movie. The detailed tables below describe build 4 unless identified otherwise. [Current Finder evidence](V04_VISUAL_QA.md) · [Advanced evidence and slide deck](V04_ADVANCED_QA.md) · [Desktop system result](BLOCKERS.md)
+
 Review on 2026-11-25 and 2026-11-26 against the two source briefs, the independent task files, current implementation, actual converted files, native captures, test logs, release packaging and the private-branch receipt. The review treats the five diagrams as concepts for behavior. The actual shipped material, geometry and motion are judged on real output.
 
 | Requirements | Observed evidence | Disposition |
@@ -49,7 +51,7 @@ The white Finder background makes the resting capsule edges faint. The distinct 
 
 The two-window run verified the same synthetic name in both windows, with a decoded PNG appearing only in the active folder. The other-app cases accepted a file URL from regular and full-screen AppKit windows and rejected text and file promises. A canceled drag followed by an immediate retry produced one decoded image, retained the other app's focus and left no panel visible. A native Finder right-click returned a hittable context-menu item. The final keyboard case reached the ring but failed its output assertion, and the edge case skipped before a physical clamped selection. See `build/evidence/v04/finder/final-{multiwindow,other-run,other-repeat,context,keyboard,edge}.log`. [Scenario records](V04_VISUAL_QA.md)
 
-## Outstanding evidence
+## Build 4 outstanding evidence at the time of review
 
 1. Film B requires a real drag from the physical desktop to a decoded output. `scripts/test-finder-drag.sh desktop-film` builds the window-restoration harness, fixture-filtered recorder and UI test. The BDC5E011 trace ended before the pointer drag. A locked console needs ordinary user unlock.
 2. Film G requires the installed app's editable PowerPoint workflow, including a documented slide-output check. Independent OOXML checks, rendered document fixtures and the on-device draft unit test cover their own output paths. The ring customization still also requires an installed-build capture.

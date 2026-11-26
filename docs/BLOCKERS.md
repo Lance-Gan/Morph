@@ -2,6 +2,12 @@
 
 本轮核心路径已通过。可选实机覆盖缺少第二台显示器、Intel Mac 与旧版系统。本轮未切换全局辅助功能设置；这些专项的实测范围见 TESTING。
 
+## Build 5 physical Desktop consent on November 26
+
+On the unlocked M4 Mac a real Shift-drag from a generated Finder desktop HEIC invoked the installed build 5 ring. During that gesture macOS requested Desktop folder access for `app.morph.local` (PID 4881). The unified TCC log identifies request `89807.53`, service `kTCCServiceSystemPolicyDesktopFolder`, a non-preflight request and a system prompt at 11:47:55 local. At 11:48:52 the result was `authValue=0, authReason=13`. No allow decision was recorded. The log does not establish who responded. The installed bundle lacked a custom `NSDesktopFolderUsageDescription`; macOS supplied its standard notice.
+
+No decoded PNG was observed beside the generated source. Physical Desktop film B remains open. Its diagnostic movie shows only filtered fixture pixels and remains local. Repeating the installed Desktop conversion depends on the Mac user's own consent decision. Morph's process, the XCTest runner and the recording process have distinct permissions. The original installation remains available for a repeat under its own identity. [Physical test and restoration](GESTURE_RESEARCH.md)
+
 ## 2026-11-22 GitHub 传输（首次推送已恢复）
 
 身份与所有者均为 Lance-Gan，GitHub REST API 返回仓库 Morph 为 private，首次推送前分支列表为空。默认 HTTPS 推送等待过久，12 秒低速阈值的尝试超时。匿名探测在官方 Git 服务地址收到 401，说明地址可达且需要认证。一次性使用 HTTP/1.1、20 秒低速超时、gh 凭据助手后普通 push 退出 0；只读 REST ref 回查开发分支为 `9e920fce86615539ee5d6f91e869ca704137a481`。未调整全局 Git 配置，无需用户处理。后续远程里程碑见 STATUS。

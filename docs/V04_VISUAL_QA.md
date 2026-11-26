@@ -10,6 +10,10 @@ The installed build also completed an unmodified dwell drag through PNG decoding
 
 [Mouse-only Finder conversion](evidence/v04/build5/finder/C-mouse-only.mp4) · [Cancel at center](evidence/v04/build5/finder/E-center-cancel.mp4) · [Encoded preview and settings](V04_ADVANCED_QA.md)
 
+A second Finder Shift-drag ran with the actual macOS appearance set to Dark. The source folder and all three petals were visible over the dark Finder canvas. The PNG decoded to 64 × 32 and the source bytes were preserved. The operator restored the previously selected Light appearance, closed the Settings window opened for this trial, and restored the prior foreground app. [Dark Finder still](evidence/v04/build5/finder/finder-dark.png) · [Dark Finder conversion](evidence/v04/build5/finder/dark-finder.mp4)
+
+The edge case actually clamped the ring at the display boundary (pointer 209,138; ring center 209,193) and decoded the PNG. The two-window test delivered only in the chosen fixture folder, and a native right-click displayed Finder’s own contextual menu. A clean installed instance received the Finder Service shortcut and the unmodified number 2; Finder stayed in front and the resulting PNG decoded. Further sequences after interacting with the workbench have separate results. A physical Desktop drag reached the installed ring, but macOS requested Desktop folder consent and the expected PNG was absent. [Desktop diagnosis](GESTURE_RESEARCH.md) · [Encoded preview and editable-slide films](V04_ADVANCED_QA.md)
+
 The earlier comparisons and recordings below document their own builds. [Installer identities](INSTALL_QA.md) · [Current status](STATUS.md)
 
 The comparison was run on an Apple Silicon Mac with one 1512 × 982 pt Retina display under macOS 26.6.1. Candidate images below use an actual NSPanel, SwiftUI glass and WindowServer capture. Patterned, white and dark canvases in the material tests are generated backdrops. Finder movies show a real file selection and a native drag. The five user diagrams supplied the action concept and feedback sequence. [Candidate findings](V04_VISUAL_RESEARCH.md)
