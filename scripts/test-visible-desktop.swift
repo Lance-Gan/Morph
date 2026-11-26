@@ -1,5 +1,6 @@
 // Run the fixture-only desktop driver while temporarily uncovering Finder's desktop.
 import AppKit
+import ApplicationServices
 import Darwin
 
 @main struct DesktopRun {
@@ -21,6 +22,21 @@ import Darwin
         return result
     }
 
+    static func bounds(of window: AXUIElement) -> CGRect? {
+        var pos: CFTypeRef?, size: CFTypeRef?, origin = CGPoint.zero, extent = CGSize.zero
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &pos) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &size) == .success,
+              let pos, let size, CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID(),
+              AXValueGetValue(pos as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent)
+        else { return nil }
+        return CGRect(origin: origin, size: extent)
+    }
+
+    static func writable(_ attribute: String, on window: AXUIElement) -> Bool {
+        var flag = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(window, attribute as CFString, &flag) == .success && flag.boolValue
+    }
+
     @MainActor static func main() throws {
         guard unlockedConsole else {
             print("MORPH_DESKTOP_SKIP console unavailable or locked; no test actions issued")
@@ -38,6 +54,80 @@ import Darwin
         defer { try? FileManager.default.removeItem(at: harness) }
         var hidden: [NSRunningApplication] = []
         var restoredWindows: Set<Int> = []
+        var minimizedFinder: [(id: Int, element: AXUIElement)] = []
+        func minimizeCoveringFinderWindows(_ info: [[String: Any]], region: CGRect) {
+            guard AXIsProcessTrusted(), let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first?.processIdentifier else { return }
+            let app = AXUIElementCreateApplication(pid)
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value) == .success,
+                  let elements = value as? [AXUIElement] else { return }
+            for w in info {
+                guard w[kCGWindowOwnerPID as String] as? pid_t == pid, w[kCGWindowLayer as String] as? Int == 0,
+                      let id = w[kCGWindowNumber as String] as? Int, let original = windows[id],
+                      original.intersects(region), let bounds = w[kCGWindowBounds as String] as? [String: Any],
+                      let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame == original else { continue }
+                let matching = elements.filter { window in
+                    var minimized: CFTypeRef?
+                    return Self.bounds(of: window) == original && Self.writable(kAXMinimizedAttribute, on: window) &&
+                        AXUIElementCopyAttributeValue(window, kAXMinimizedAttribute as CFString, &minimized) == .success &&
+                        minimized as? Bool == false
+                }
+                if matching.count == 1, let window = matching.first,
+                   AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue) == .success {
+                    minimizedFinder.append((id, window))
+                    restoredWindows.insert(id)
+                }
+            }
+        }
+        var movedMorphWindows: [(id: Int, element: AXUIElement)] = []
+        func moveCoveringTestWindows(_ info: [[String: Any]], region: CGRect) {
+            guard AXIsProcessTrusted(), let path = ProcessInfo.processInfo.environment["MORPH_EXPECTED_APP"] else { return }
+            let expected = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.morph.local")
+            guard apps.count == 1, let app = apps.first, app.bundleURL?.resolvingSymlinksInPath().path == expected else { return }
+            let command = Process()
+            let buffer = Pipe()
+            command.executableURL = URL(fileURLWithPath: "/bin/ps")
+            command.arguments = ["-ww", "-p", String(app.processIdentifier), "-o", "command="]
+            command.standardOutput = buffer
+            guard (try? command.run()) != nil else { return }
+            let args = String(decoding: buffer.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(whereSeparator: { $0.isWhitespace })
+            command.waitUntilExit()
+            guard command.terminationStatus == 0, args.contains("--morph-ephemeral-workflow") else { return }
+            var result: CFTypeRef?
+            let target = AXUIElementCreateApplication(app.processIdentifier)
+            guard AXUIElementCopyAttributeValue(target, kAXWindowsAttribute as CFString, &result) == .success,
+                  let roots = result as? [AXUIElement] else { return }
+            var candidates = roots
+            for root in roots {
+                var children: CFTypeRef?
+                if AXUIElementCopyAttributeValue(root, kAXChildrenAttribute as CFString, &children) == .success,
+                   let elements = children as? [AXUIElement] {
+                    candidates += elements.filter { element in
+                        var role: CFTypeRef?
+                        return AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success &&
+                            role as? String == kAXSheetRole
+                    }
+                }
+            }
+            for w in info where w[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier && w[kCGWindowLayer as String] as? Int == 0 {
+                guard let id = w[kCGWindowNumber as String] as? Int, let original = windows[id],
+                      let raw = w[kCGWindowBounds as String] as? [String: Any],
+                      CGRect(dictionaryRepresentation: raw as CFDictionary) == original, original.intersects(region) else { continue }
+                var matched: [AXUIElement] = []
+                for element in candidates {
+                    guard Self.bounds(of: element) == original, Self.writable(kAXPositionAttribute, on: element) else { continue }
+                    if !matched.contains(where: { CFEqual($0, element) }) { matched.append(element) }
+                }
+                guard matched.count == 1, let window = matched.first else { continue }
+                var destination = CGPoint(x: original.minX, y: region.maxY + 8)
+                if let position = AXValueCreate(.cgPoint, &destination),
+                   AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position) == .success {
+                    movedMorphWindows.append((id, window))
+                    restoredWindows.insert(id)
+                }
+            }
+        }
         var didCheckRegion = false
         func uncoverGeneratedIcon() {
             guard unlockedConsole, !didCheckRegion,
@@ -57,6 +147,8 @@ import Darwin
                       b.intersects(rect), let pid = w[kCGWindowOwnerPID as String] as? pid_t else { continue }
                 pids.insert(pid)
             }
+            minimizeCoveringFinderWindows(info, region: rect)
+            moveCoveringTestWindows(info, region: rect)
             for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular &&
                     pids.contains(app.processIdentifier) && !app.isHidden && !app.isTerminated &&
                     app.bundleIdentifier != "com.apple.finder" && app.bundleIdentifier != "app.morph.local" {
@@ -67,7 +159,7 @@ import Darwin
                     }
                 }
             }
-            print("MORPH_DESKTOP_SETUP temporarilyHidden=\(hidden.count) coveredFixtureRegion=true")
+            print("MORPH_DESKTOP_SETUP temporarilyHidden=\(hidden.count) coveringFinderMinimized=\(minimizedFinder.count) testWindowsMoved=\(movedMorphWindows.count) coveredFixtureRegion=true")
         }
         let test = Process()
         let signals = [SIGINT, SIGTERM, SIGHUP].map { number in
@@ -77,20 +169,47 @@ import Darwin
             source.resume()
             return source
         }
+        var restoredLayout = false
         func restore() {
+            for item in movedMorphWindows.reversed() {
+                if var point = windows[item.id]?.origin, let position = AXValueCreate(.cgPoint, &point) {
+                    _ = AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, position)
+                }
+            }
+            for item in minimizedFinder.reversed() {
+                _ = AXUIElementSetAttributeValue(item.element, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+            }
             for app in hidden.reversed() where !app.isTerminated && app.isHidden { _ = app.unhide() }
             if unlockedConsole, let front, !front.isTerminated { _ = front.activate(options: []) }
             let end = Date().addingTimeInterval(2)
             while Date() < end && (hidden.contains { $0.isHidden && !$0.isTerminated } || (front != nil && front?.isActive != true)) {
                 RunLoop.current.run(until: .now.addingTimeInterval(0.1))
             }
-            while Date() < end && !restoredWindows.isSubset(of: Set(Self.geometry().keys)) {
-                RunLoop.current.run(until: .now.addingTimeInterval(0.1))
+            func waitForOriginalFrames(until deadline: Date) {
+                repeat {
+                    let current = Self.geometry()
+                    if restoredWindows.allSatisfy({ current[$0] == windows[$0] }) { break }
+                    RunLoop.current.run(until: .now.addingTimeInterval(0.10))
+                } while Date() < deadline
             }
+            waitForOriginalFrames(until: end)
+            let settled = Self.geometry()
+            for item in minimizedFinder + movedMorphWindows where settled[item.id] != windows[item.id] {
+                guard let original = windows[item.id], settled[item.id] != nil else { continue }
+                var size = original.size, origin = original.origin
+                if let value = AXValueCreate(.cgSize, &size) {
+                    _ = AXUIElementSetAttributeValue(item.element, kAXSizeAttribute as CFString, value)
+                }
+                if let value = AXValueCreate(.cgPoint, &origin) {
+                    _ = AXUIElementSetAttributeValue(item.element, kAXPositionAttribute as CFString, value)
+                }
+            }
+            waitForOriginalFrames(until: Date().addingTimeInterval(2))
             let after = Self.geometry()
             let missing = restoredWindows.filter { after[$0] == nil }.count
             let moved = restoredWindows.filter { after[$0] != nil && windows[$0] != after[$0] }.count
             print("MORPH_DESKTOP_RESTORED unhidden=\(hidden.filter { !$0.isHidden || $0.isTerminated }.count)/\(hidden.count) previousFront=\(front?.isActive == true) missingOriginalWindows=\(missing) changedGeometryOfExistingWindows=\(moved)")
+            restoredLayout = missing == 0 && moved == 0 && hidden.allSatisfy { !$0.isHidden || $0.isTerminated }
             for source in signals { source.cancel() }
         }
         var result: Int32 = 1
@@ -105,6 +224,6 @@ import Darwin
             while test.isRunning { uncoverGeneratedIcon(); RunLoop.current.run(until: .now.addingTimeInterval(0.10)) }
             result = test.terminationStatus
         }
-        exit(result)
+        exit(restoredLayout ? result : 1)
     }
 }

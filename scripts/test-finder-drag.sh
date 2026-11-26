@@ -37,7 +37,13 @@ case "${1:-build}" in
     export MORPH_DESKTOP_REQUIRE_FILM=1
     exec "$evidence/visible-desktop"
     ;;
-  check-session|run|desktop|context|dwell|keyboard|cancel|multiwindow|edge|advanced)
+  keyboard|advanced)
+    scripts/test-finder-drag.sh check-session
+    service_build=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Service-Tools.XXXXXXXX")
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/test-finder-service.swift -o "$service_build/check-service"
+    exec "$service_build/check-service" "${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}" "$1"
+    ;;
+  check-session|run|desktop|context|dwell|cancel|multiwindow|edge)
     mode=$1
     # Stop before creating a Desktop file, launching XCTest or recording a locked session.
     xcrun swift -e 'import CoreGraphics
@@ -101,10 +107,6 @@ case "${1:-build}" in
       test_name=testShiftDragWithTwoFinderWindows
     elif [[ "$mode" == cancel ]]; then
       test_name=testCancelFinderDragAtCenter
-    elif [[ "$mode" == advanced ]]; then
-      test_name=testFinderAdvancedKeepsFocus
-    elif [[ "$mode" == keyboard ]]; then
-      test_name=testFinderServiceSelectionToPNG
     elif [[ "$mode" == dwell ]]; then
       test_name=testMouseOnlyDwellDragToPNG
     elif [[ "$mode" == context ]]; then
@@ -143,14 +145,20 @@ case "${1:-build}" in
     if [[ "$mode" == desktop ]]; then
       if [[ -f "$staged/desktop-record.enabled" ]]; then
         while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_QA_READY $id" "$log"; do sleep 0.2; done
-        if [[ -s "$staged/desktop-morph.pid" && -s "$staged/desktop-source.point" ]]; then
+        # XCTest can report physical coordinates, but its sandbox cannot write outside its container.
+        # Relay only this run's validated numbers. The operator owns all recorder handoff files.
+        source_record=$(awk -v id="$id" '$1=="MORPH_DESKTOP_SOURCE" && $2==id && NF==5 && $3~/^[1-9][0-9]*$/ && $4~/^-?[0-9]+([.][0-9]+)?$/ && $5~/^-?[0-9]+([.][0-9]+)?$/ {print $3, $4, $5; exit}' "$log")
+        if [[ -n "$source_record" ]]; then
+          read -r morph_pid icon_x icon_y <<< "$source_record"
+          printf '%s %s\n' "$icon_x" "$icon_y" > "$staged/desktop-source.point"
           movie="$staged/finder-drag-$id.mp4"
-          ( "$evidence/record-desktop" "$movie" "$staged" "$(cat "$staged/desktop-morph.pid")" > "$staged/desktop-film.log" 2>&1 ||
+          ( "$evidence/record-desktop" "$movie" "$staged" "$morph_pid" > "$staged/desktop-film.log" 2>&1 ||
             { touch "$movie.unavailable"; exit 1; } ) &
           recorder_pid=$!
         fi
       fi
       while kill -0 "$test_pid" 2>/dev/null && ! grep -Fq "MORPH_DESKTOP_DROPPED $id" "$log"; do sleep 0.2; done
+      if grep -Fqx "MORPH_DESKTOP_DROPPED $id" "$log"; then touch "$staged/desktop-released"; fi
       for ((i=0; i<40; i++)); do
         if [[ -f "$desktop_output" && ! -L "$desktop_output" ]]; then
           info=$(sips -g format -g pixelWidth -g pixelHeight "$desktop_output" 2>/dev/null || true)
@@ -165,6 +173,17 @@ case "${1:-build}" in
         if ! kill -0 "$test_pid" 2>/dev/null; then break; fi
         sleep 0.2
       done
+      if [[ -n "$recorder_pid" && -s "$staged/desktop-verified" ]]; then
+        while kill -0 "$test_pid" 2>/dev/null; do
+          output_point=$(awk -v id="$id" '$1=="MORPH_DESKTOP_OUTPUT" && $2==id && NF==4 && $3~/^-?[0-9]+([.][0-9]+)?$/ && $4~/^-?[0-9]+([.][0-9]+)?$/ {print $3, $4; exit}' "$log")
+          if [[ -n "$output_point" ]]; then
+            echo "$output_point" > "$staged/desktop-output.tmp"
+            mv "$staged/desktop-output.tmp" "$staged/desktop-output.point"
+            break
+          fi
+          sleep 0.1
+        done
+      fi
     fi
     status=0
     wait "$test_pid" || status=$?

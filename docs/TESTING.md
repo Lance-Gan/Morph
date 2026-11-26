@@ -20,6 +20,20 @@ The Finder film tools compiled with Swift 6 warnings as errors and a fresh Xcode
 
 The new coverage includes independent PNG/JPEG pixel comparison, specific PDF page identity, transparency, OCR publishing to an isolated AppKit pasteboard, short/long PDF and batch limits, and changing the slide theme while keeping edited titles. The advanced UI driver also compiled with Xcode `build-for-testing`. Logs, the inventory, package verification and artifact hashes are local under `build/evidence/v04/build5/`. An earlier incremental run in a reused temporary build directory failed with Foundation lookup errors. Its fresh rebuild and the later independent archive both passed. [Inspector evidence](V04_ADVANCED_QA.md) · [Installed package](INSTALL_QA.md)
 
+### Installed build 5 interaction runs
+
+The separately installed build supplied the user-visible windows. Logs for the following cases live under `build/evidence/v04/build5/live/`. Each Finder scenario used its own generated folder. None of the external cases count toward the 81 Release unit and integration tests.
+
+| Scenario | Observed result |
+|---|---|
+| Shift-drag and mouse-only dwell | `run.NM9vFu8P` and `dwell.wofeElCq` checked actual 64 × 32 PNG files and byte-identical sources. |
+| Edge and two windows | `sequence-edge.EblEdP70` measured a clamped center at (209,193) and a decoded PNG. `sequence-multiwindow.XXe3rIJs` verified only the chosen window’s fixture received output. |
+| Finder right-click | `sequence-context.2qCRpX4A` found a hittable native context-menu item and a Finder-owned popup at the test file. |
+| External drag source | `other-b5-run.geHOFE5E` passed in 35.226 s for real file URLs from a regular window and fullscreen Space, and rejected text and promised data. `other-b5-repeat.wMk6YUXd` passed in 16.164 s for cancel and immediate retry. For a fresh driver build, point `TMPDIR` at the same new temporary directory for build, run and repeat. |
+| Dark Finder | `dark-finder-session2.log` records temporary Dark appearance and restoration. The 18.198 s case produced the same decoded PNG. |
+| Installed inspector | Independent media, preset, settings and slide cases, with their actual files, times and reproduction, are documented in [Advanced QA](V04_ADVANCED_QA.md). |
+| Physical Desktop | A real Shift-drag reached the ring, and all four temporarily minimized windows returned to their original frames. macOS requested Desktop folder access. No verified output or accepted B film. [System result](BLOCKERS.md) |
+
 ## 0.4 reviewed Release on macOS 26.6.1
 
 On the M4 Mac, a fresh `git archive` of product commit `fcbf508eb95aedbdce434601047201e7a907cfbf` compiled with `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. The first compilation without `-enable-testing` exposed the Release configuration's disabled `@testable` imports. The corrected build exited 0. The same archived test binary ran both complementary selections below. All **75 distinct XCTest cases passed** with zero skipped. The Release suite and external application UI drivers run in separate processes.

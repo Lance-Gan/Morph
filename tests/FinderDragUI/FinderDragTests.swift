@@ -29,9 +29,7 @@ final class FinderDragTests: XCTestCase {
     @MainActor func testFinderDragAtScreenEdge() async throws { try await shiftDrag(desktop: false, route: "edge") }
     @MainActor func testShiftDragWithTwoFinderWindows() async throws { try await shiftDrag(desktop: false, route: "two-windows") }
     @MainActor func testMouseOnlyDwellDragToPNG() async throws { try await shiftDrag(desktop: false, route: "dwell") }
-    @MainActor func testFinderAdvancedKeepsFocus() async throws { try await shiftDrag(desktop: false, route: "advanced") }
     @MainActor func testCancelFinderDragAtCenter() async throws { try await shiftDrag(desktop: false, route: "cancel") }
-    @MainActor func testFinderServiceSelectionToPNG() async throws { try await shiftDrag(desktop: false, route: "keyboard") }
     @MainActor func testShiftDragDesktopFileOntoPNG() async throws { try await shiftDrag(desktop: true) }
 
     struct Fixture {
@@ -86,6 +84,7 @@ final class FinderDragTests: XCTestCase {
             NSWorkspace.shared.activateFileViewerSelecting([peerSource])
             XCTAssertTrue(finder.windows[peer.lastPathComponent].waitForExistence(timeout: 8))
         }
+        let desktopFilm = desktop && FileManager.default.fileExists(atPath: fixture.evidence.appendingPathComponent("desktop-record.enabled").path)
         if desktop {
             // Never open the Desktop in a Finder window. A concealed icon is an explicit skip.
             let query = fixture.namedFile(in: finder, ext: "heic")
@@ -94,7 +93,7 @@ final class FinderDragTests: XCTestCase {
                 query.allElementsBoundByIndex.first { item in
                     guard item.frame.width > 0 else { return false }
                     let p = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).screenPoint
-                    let desktop = isDesktopIcon(at: p, finderPID: finderPID)
+                    let desktop = isDesktopIcon(item, at: p, expected: fixture.input, finderPID: finderPID, verifiesPixels: desktopFilm)
                     FileHandle.standardError.write(Data(("MORPH_DESKTOP_CHECK frame=\(item.frame) hittable=\(item.isHittable) desktopLayer=\(desktop)\n").utf8))
                     return item.isHittable && desktop
                 }
@@ -229,11 +228,9 @@ final class FinderDragTests: XCTestCase {
             shield = panel
         }
         defer { shield?.orderOut(nil) }
-        let desktopFilm = desktop && FileManager.default.fileExists(atPath: fixture.evidence.appendingPathComponent("desktop-record.enabled").path)
         if desktopFilm {
             let pid = try XCTUnwrap(running.first { $0.bundleURL?.resolvingSymlinksInPath().path == expectedApp.path }?.processIdentifier)
-            try Data("\(origin.x) \(origin.y)".utf8).write(to: fixture.evidence.appendingPathComponent("desktop-source.point"), options: .atomic)
-            try Data(String(pid).utf8).write(to: fixture.evidence.appendingPathComponent("desktop-morph.pid"), options: .atomic)
+            FileHandle.standardError.write(Data("MORPH_DESKTOP_SOURCE \(fixture.id) \(pid) \(origin.x) \(origin.y)\n".utf8))
         }
         let trace = "Source \(source.frame), start \(origin), PNG target \(end.screenPoint), desktop \(desktop)."
         FileHandle.standardError.write(Data(("MORPH_QA_READY " + fixture.id + " " + trace + "\n").utf8))
@@ -251,8 +248,10 @@ final class FinderDragTests: XCTestCase {
                 while !FileManager.default.fileExists(atPath: movie.appendingPathExtension("ready").path),
                       !FileManager.default.fileExists(atPath: movie.appendingPathExtension("unavailable").path),
                       ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(100)) }
+                try XCTSkipUnless(FileManager.default.fileExists(atPath: movie.appendingPathExtension("ready").path),
+                                  "The filtered recorder could not verify the generated red-and-white source icon.")
             }
-            try XCTSkipUnless(unlocked && isDesktopIcon(at: origin, finderPID: finderPID), "Desktop source became obscured or the session locked.")
+            try XCTSkipUnless(unlocked && isDesktopIcon(source, at: origin, expected: fixture.input, finderPID: finderPID, verifiesPixels: desktopFilm), "Desktop source became obscured or the session locked.")
             start.click()
         }
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
@@ -262,63 +261,6 @@ final class FinderDragTests: XCTestCase {
             // XCTest exposes a one-segment native drag. A slow uninterrupted trajectory
             // spends the dwell interval inside the production four-point jitter radius.
             start.click(forDuration: 0.22, thenDragTo: end, withVelocity: .init(rawValue: 4), thenHoldForDuration: 0.15)
-        case "keyboard", "advanced":
-            start.click()
-            try requireInteractiveSession()
-            finder.typeKey("m", modifierFlags: [.shift, .command])
-            let owner = try XCTUnwrap(running.first { $0.bundleURL?.resolvingSymlinksInPath().path == expectedApp.path }?.processIdentifier)
-            // Nonactivating panels can be visible in WindowServer while XCTest's
-            // application.windows query is empty. Only the expected build can satisfy this check.
-            func ringFrame() -> CGRect? {
-                let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
-                for window in windows where window[kCGWindowOwnerPID as String] as? pid_t == owner {
-                    guard let raw = window[kCGWindowBounds as String] as? [String: Any],
-                          let frame = CGRect(dictionaryRepresentation: raw as CFDictionary),
-                          abs(frame.width - 360) < 2, abs(frame.height - 320) < 2, frame.contains(origin) else { continue }
-                    return frame
-                }
-                return nil
-            }
-            let timeout = ContinuousClock.now + .seconds(5)
-            while ringFrame() == nil && ContinuousClock.now < timeout { try await Task.sleep(for: .milliseconds(70)) }
-            let frame = try XCTUnwrap(ringFrame(), "The Finder Service should present the tested build’s ring.")
-            XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
-            // Finder.typeKey targets Finder even while the nonactivating panel owns keys.
-            // A screen-coordinate click, as in the user workflow, tests the visible option.
-            let petal = route == "advanced" ? CGPoint(x: frame.minX + 233, y: frame.minY + 301)
-                : CGPoint(x: frame.midX + 117 * cos(.pi / 6), y: frame.midY + 46)
-            try await Task.sleep(for: .milliseconds(400))
-            let inFixture = finderFrame.map { $0.insetBy(dx: 8, dy: 8).contains(petal) } == true
-            guard unlocked, inFixture, let top = NSScreen.screens.first?.frame.maxY, ringFrame() == frame else {
-                throw XCTSkip("The tested ring is outside the generated Finder window.")
-            }
-            let number = NSWindow.windowNumber(at: CGPoint(x: petal.x, y: top - petal.y), belowWindowWithWindowNumber: 0)
-            let ws = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(number)) as? [[String: Any]] ?? []
-            guard let hit = ws.first, let pid = hit[kCGWindowOwnerPID as String] as? pid_t,
-                  pid == owner || (pid == finderPID && finderFrame.map { frontWindow(at: petal, matches: $0, owner: finderPID) } == true)
-            else { throw XCTSkip("A different application covers the inspected target.") }
-            print("MORPH_KEYBOARD_MOUSE targetMorph=\(pid == owner) testedRing=\(frame) point=\(petal)")
-            start.withOffset(.init(dx: petal.x - origin.x, dy: petal.y - origin.y)).click()
-            if route == "advanced" {
-                func hasOptionsWithoutWorkbench() -> Bool {
-                    let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
-                    let ours = windows.filter { $0[kCGWindowOwnerPID as String] as? pid_t == owner }
-                    return ours.contains { $0[kCGWindowName as String] as? String == "Morph File Options" } &&
-                        !ours.contains { $0[kCGWindowName as String] as? String == "Morph" }
-                }
-                let end = ContinuousClock.now + .seconds(3)
-                while !hasOptionsWithoutWorkbench() && ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(80)) }
-                XCTAssertTrue(hasOptionsWithoutWorkbench())
-                XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
-                let app = XCUIApplication(bundleIdentifier: "app.morph.local")
-                try XCTSkipUnless(unlocked, "Session locked before dismissing the tested inspector.")
-                app.typeKey(.escape, modifierFlags: [])
-                try await Task.sleep(for: .milliseconds(250))
-                XCTAssertFalse(hasOptionsWithoutWorkbench())
-                XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
-                print("MORPH_IN_PLACE_OPTIONS finderRetained=true workbench=false dismissed=true")
-                return
-            }
         case "cancel":
             let owner = try XCTUnwrap(running.first { $0.bundleURL?.resolvingSymlinksInPath().path == expectedApp.path }?.processIdentifier)
             let observer = Task.detached {
@@ -355,7 +297,6 @@ final class FinderDragTests: XCTestCase {
             }
         }
         if desktop {
-            if desktopFilm { try Data().write(to: fixture.evidence.appendingPathComponent("desktop-released")) }
             FileHandle.standardError.write(Data(("MORPH_DESKTOP_DROPPED " + fixture.id + "\n").utf8))
             let marker = fixture.evidence.appendingPathComponent("desktop-verified")
             let deadline = ContinuousClock.now + .seconds(12)
@@ -364,14 +305,20 @@ final class FinderDragTests: XCTestCase {
             if desktopFilm {
                 let name = fixture.output.lastPathComponent
                 let png = finder.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@ OR value == %@", name, name, name))
-                if png.firstMatch.waitForExistence(timeout: 2) {
+                // Finder may place the new icon behind Morph's short-lived receipt. Wait for
+                // an unobstructed hit before asking the recorder to inspect its pixels.
+                var issuedOutputPoint = false
+                let visibleBy = ContinuousClock.now + .seconds(5)
+                while unlocked, ContinuousClock.now < visibleBy, !issuedOutputPoint {
                     for item in png.allElementsBoundByIndex where item.frame.width >= 34 {
                         let p = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).screenPoint
-                        if isDesktopIcon(at: p, finderPID: finderPID) {
-                            try Data("\(p.x) \(p.y)".utf8).write(to: fixture.evidence.appendingPathComponent("desktop-output.point"), options: .atomic)
+                        if isDesktopIcon(item, at: p, expected: fixture.output, finderPID: finderPID, verifiesPixels: desktopFilm) {
+                            FileHandle.standardError.write(Data("MORPH_DESKTOP_OUTPUT \(fixture.id) \(p.x) \(p.y)\n".utf8))
+                            issuedOutputPoint = true
                             break
                         }
                     }
+                    try await Task.sleep(for: .milliseconds(120))
                 }
                 try await Task.sleep(for: .milliseconds(1400))
             }
@@ -497,26 +444,75 @@ final class FinderDragTests: XCTestCase {
         XCTAssertEqual(moved, 0)
     }
 
-    @MainActor private func isDesktopIcon(at point: CGPoint, finderPID: pid_t) -> Bool {
-        guard let top = NSScreen.screens.first?.frame.maxY else { return false }
-        let location = NSPoint(x: point.x, y: top - point.y)
-        let number = NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0)
-        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[CFString: Any]] ?? []
-        var finderSurface = false, foregroundCover = false, hitIsFinderDesktop = false
-        for info in list {
-            guard let values = info[kCGWindowBounds] as? [String: CGFloat],
-                  let x = values["X"], let y = values["Y"], let w = values["Width"], let h = values["Height"],
-                  CGRect(x: x, y: y, width: w, height: h).contains(point),
-                  let layer = info[kCGWindowLayer] as? Int, let pid = info[kCGWindowOwnerPID] as? Int32 else { continue }
-            if layer == CGWindowLevelForKey(.desktopIconWindow), pid == finderPID {
-                finderSurface = true
-                hitIsFinderDesktop = (info[kCGWindowNumber] as? Int) == number
-                break
+    // XCTest displays a system-owned automation HUD above the entire desktop. Check the installed
+    // Apple bundle and its particular window ID. Every other covering window still blocks the test.
+    @MainActor private func isAutomationHUD(pid: pid_t, layer: Int) -> Bool {
+        let path = "/System/Library/PrivateFrameworks/AutomationMode.framework/AutomationModeUI.app/Contents/MacOS/AutomationModeUI"
+        guard layer == 1000, let app = NSRunningApplication(processIdentifier: pid),
+              app.bundleIdentifier == "com.apple.dt.AutomationModeUI" else { return false }
+        return app.executableURL?.resolvingSymlinksInPath().path == URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    }
+
+    // Return nil when this runner lacks raw AX access. XCTest still independently checks the
+    // exact named element via its authorized UI session, including its hittability and midpoint.
+    private func finderAXHit(at point: CGPoint, expected: URL, pid: pid_t) -> Bool? {
+        guard AXIsProcessTrusted() else { return nil }
+        var hit: AXUIElement?
+        let result = AXUIElementCopyElementAtPosition(AXUIElementCreateApplication(pid), Float(point.x), Float(point.y), &hit)
+        guard result == .success, var element = hit else { return nil }
+        for _ in 0..<5 {
+            var owner: pid_t = 0
+            guard AXUIElementGetPid(element, &owner) == .success, owner == pid else { return false }
+            var url: CFTypeRef?
+            if AXUIElementCopyAttributeValue(element, kAXURLAttribute as CFString, &url) == .success,
+               let file = url as? URL, file.isFileURL {
+                return file.standardizedFileURL.path == expected.standardizedFileURL.path
             }
-            if layer >= CGWindowLevelForKey(.normalWindow) { foregroundCover = true }
+            for key in [kAXTitleAttribute, kAXDescriptionAttribute, kAXFilenameAttribute] {
+                var value: CFTypeRef?
+                if AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success,
+                   let text = value as? String, text == expected.lastPathComponent { return true }
+            }
+            var parent: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(element, kAXParentAttribute as CFString, &parent) == .success,
+                  let parent, CFGetTypeID(parent) == AXUIElementGetTypeID() else { break }
+            element = parent as! AXUIElement
         }
-        FileHandle.standardError.write(Data(("MORPH_DESKTOP_LAYER finderSurface=\(finderSurface) coveringForeground=\(foregroundCover) directHit=\(hitIsFinderDesktop)\n").utf8))
-        return finderSurface && !foregroundCover && hitIsFinderDesktop
+        return nil
+    }
+
+    @MainActor private func isDesktopIcon(_ item: XCUIElement, at point: CGPoint, expected: URL, finderPID: pid_t, verifiesPixels: Bool) -> Bool {
+        let frame = item.frame
+        let names = [expected.lastPathComponent, expected.deletingPathExtension().lastPathComponent]
+        guard item.exists, item.isHittable, frame.width > 0, frame.height > 0,
+              abs(frame.midX - point.x) < 1, abs(frame.midY - point.y) < 1,
+              [item.label, item.identifier, item.value as? String ?? ""].contains(where: names.contains),
+              let top = NSScreen.screens.first?.frame.maxY else { return false }
+        let location = NSPoint(x: point.x, y: top - point.y)
+        let hit = NSWindow.windowNumber(at: location, belowWindowWithWindowNumber: 0)
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        var hudIDs = Set<Int>()
+        for info in list {
+            guard let bounds = info[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary), frame.contains(point),
+                  let layer = info[kCGWindowLayer as String] as? Int, let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let id = info[kCGWindowNumber as String] as? Int else { continue }
+            if pid == finderPID, layer == CGWindowLevelForKey(.desktopIconWindow) {
+                let ax = finderAXHit(at: point, expected: expected, pid: finderPID)
+                // AppKit can report window 0 for the negative-level desktop surface. Only an
+                // independently verified AX file or an exact-name hit with fixture pixel checking
+                // can qualify that case. The ordered WindowServer search must still reach Finder.
+                let atSurface = hit == id || hudIDs.contains(hit) || (hit == 0 && (ax == true || verifiesPixels))
+                FileHandle.standardError.write(Data("MORPH_DESKTOP_LAYER directHit=\(hit == id) testedAppleHUD=\(hudIDs.contains(hit)) hitZero=\(hit == 0) namedXCTestHit=true finderAX=\(ax.map(String.init) ?? "unavailable")\n".utf8))
+                return atSurface && ax != false
+            }
+            guard isAutomationHUD(pid: pid, layer: layer) else {
+                FileHandle.standardError.write(Data("MORPH_DESKTOP_BLOCKER layer=\(layer) ownerIsFinder=\(pid == finderPID)\n".utf8))
+                return false
+            }
+            hudIDs.insert(id)
+        }
+        return false
     }
 
     @MainActor func testFinderPreservesContextMenu() async throws {
@@ -550,13 +546,17 @@ final class FinderDragTests: XCTestCase {
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
     }
 
-    private func frontWindow(at point: CGPoint, matches frame: CGRect, owner: pid_t) -> Bool {
+    @MainActor private func frontWindow(at point: CGPoint, matches frame: CGRect, owner: pid_t) -> Bool {
         let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String:Any]] ?? []
         for window in windows {
             guard let bounds = window[kCGWindowBounds as String] as? [String:Any],
                   let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
                   (window[kCGWindowAlpha as String] as? Double ?? 1) > 0.05 else { continue }
-            return window[kCGWindowOwnerPID as String] as? pid_t == owner &&
+            guard let pid = window[kCGWindowOwnerPID as String] as? pid_t else { return false }
+            if let layer = window[kCGWindowLayer as String] as? Int, isAutomationHUD(pid: pid, layer: layer) {
+                continue
+            }
+            return pid == owner &&
                 abs(rect.minX - frame.minX) < 2 && abs(rect.minY - frame.minY) < 2 &&
                 abs(rect.width - frame.width) < 2 && abs(rect.height - frame.height) < 2
         }
