@@ -10,7 +10,8 @@ final class PanelModel: ObservableObject {
     @Published private(set) var phase = PanelPhase.empty
     @Published private(set) var files: [URL] = []
     @Published private(set) var formats: [OutputFormat] = []
-    @Published private(set) var hasAdvanced = false
+    @Published private var operations: [AdvancedOperation] = []
+    var hasAdvanced: Bool { !operations.isEmpty }
     @Published private(set) var outputs: [URL] = []
     @Published private(set) var detail = ""
     @Published private(set) var currentIndex = 0
@@ -105,7 +106,7 @@ final class PanelModel: ObservableObject {
         focusedID = nil
         files = inputs
         formats = []
-        hasAdvanced = false
+        operations = []
         outputs = []
         stopping = false
         currentIndex = 0
@@ -116,7 +117,7 @@ final class PanelModel: ObservableObject {
             do {
                 let choices = try Self.inspectSelection(inputs)
                 try Task.checkCancellation()
-                await detected(choices.formats, hasAdvanced: choices.hasAdvanced)
+                await detected(choices)
             } catch is CancellationError {
                 await detectionFailed(.cancelled, "")
             } catch {
@@ -177,14 +178,14 @@ final class PanelModel: ObservableObject {
         return (doc.formats, doc.isPDF ? .pdfs : .documents, nil)
     }
 
-    private func detected(_ choices: [OutputFormat], hasAdvanced: Bool) {
+    private func detected(_ choices: Capabilities) {
         if stopping { detectionFailed(.cancelled, ""); return }
-        if choices.isEmpty && !hasAdvanced {
+        if choices.formats.isEmpty && !choices.hasAdvanced {
             detectionFailed(.failed, "These files have no shared output format. Choose them separately.")
             return
         }
-        formats = choices
-        self.hasAdvanced = hasAdvanced
+        formats = choices.formats
+        operations = choices.operations
         phase = .ready
         detecting = nil
     }
@@ -208,9 +209,17 @@ final class PanelModel: ObservableObject {
         enqueue(format, directory: outputDirectory, quality: jpegQuality, options: contentOptions)
     }
 
-    func apply(_ preset: ConversionPreset) {
+    func canApply(_ preset: ConversionPreset) -> Bool {
+        guard phase == .ready, !shuttingDown else { return false }
         if let recipe = preset.media {
-            guard phase == .ready else { return }
+            return operations.contains(.images) && recipe.mode == .individual && MediaEncoding.available.contains(recipe.encoding)
+        }
+        return formats.contains(preset.format)
+    }
+
+    func apply(_ preset: ConversionPreset) {
+        guard canApply(preset) else { return }
+        if let recipe = preset.media {
             _ = enqueueMedia(files, recipe: recipe, directory: preset.directory, focus: true)
             return
         }
@@ -260,8 +269,12 @@ final class PanelModel: ObservableObject {
     }
 
     func pin(_ preset: ConversionPreset, to scope: RingScope) {
-        var pins = pinnedPresets(for: scope).filter { $0.format != preset.format }
-        pins.append(preset)
+        var pins = pinnedPresets(for: scope)
+        if let previous = pins.firstIndex(where: { $0.format == preset.format }) {
+            pins[previous] = preset
+        } else {
+            pins.append(preset)
+        }
         ringPins[scope.rawValue] = pins.map(\.id)
         persist()
     }

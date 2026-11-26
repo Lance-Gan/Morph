@@ -58,6 +58,15 @@ final class InPlaceLensTests: XCTestCase {
         XCTAssertEqual(InPlaceRingLayout.filtered([.opml, .jpeg], query: "JPG"), [.jpeg])
         XCTAssertEqual(InPlaceRingLayout.filtered([.png, .pdf], query: "ineligible"), [])
         XCTAssertEqual(InPlaceRingLayout.filtered([.png, .pdf], query: " "), [.png, .pdf])
+        let state = InPlaceRingState()
+        state.formats = [.png, .jpeg]
+        state.titles = [.png: "PNG", .jpeg: "Client photos"]
+        state.query = "client"
+        XCTAssertEqual(state.filteredFormats, [.jpeg])
+        XCTAssertEqual(state.presetName(for: .jpeg), "Client photos")
+        XCTAssertNil(state.presetName(for: .png))
+        state.query = "jpg"
+        XCTAssertEqual(state.filteredFormats, [.jpeg])
     }
 
     func testCaptureInPlaceMaterialAndClearWindow() async throws {

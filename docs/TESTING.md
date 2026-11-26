@@ -1,5 +1,13 @@
 # Morph verification
 
+## Finder focus and batch regression investigation · November 26
+
+The installed build 5 Service initially converted a generated HEIC with the displayed number 2. Invoking it on a second generated file in the same process showed PNG and its keyboard badge again, but the second keypress produced no output. A fresh provisional build passed all 81 Release test methods, including directly dispatched keyboard events, yet reproduced this failure when Finder delivered the Service. The actual input source also produced U+FF0C for the comma key. Local evidence is in `build/evidence/v04/build5/live/operator-scoped-*.log` and `build/evidence/v04/build6/service-*.log`.
+
+A diagnostic app traced only its own panel state and the three relevant test keys. The key panel became active while Morph still owned the foreground session and resigned key as Finder reclaimed it. Waiting for Finder to own the session before ordering the panel restored two sequential PNG exports with unchanged originals and an in-place inspector that closed on Escape. The test used an ordinary Finder Service and user-session keystrokes for both files. The temporary diagnostic app and the archived installer have separate identities. The final installation must independently repeat these steps. See `handoff-diag-{first,repeat,advanced,events}.log` under `build/evidence/v04/build6/`.
+
+An independent quick-action check created 161 input images. This exceeded the advanced image recipe limit while still allowing ordinary per-file JPEG export. The old drop handler required an advanced action for every drag destination, even a visible JPEG petal. The corrected hit test uses advanced eligibility only for the Advanced button. The Release selection and preset-search regressions passed three cases in 0.141 seconds. The native drag reproduction is `scripts/test-other-app-drag.sh batch`, using the same isolated `TMPDIR` for the build and run and setting `MORPH_EXPECTED_APP` to the tested bundle.
+
 ## Build 5 candidate on the M4 Mac
 
 **All 81 Release XCTest cases passed on the M4 Mac.** Three runs of the same clean `git archive c3e4a1b` test executable covered every name in its test inventory exactly once. The build command was `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` and `MORPH_RUN_BENCHMARKS=1`. Set `MORPH_CONTENT_CAPTURE_DIR`, `MORPH_INPLACE_CAPTURE_DIR` and `MORPH_PANEL_CAPTURE_DIR` to separate writable directories for the resulting artifacts.

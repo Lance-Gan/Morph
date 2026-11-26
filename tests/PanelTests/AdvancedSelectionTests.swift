@@ -59,6 +59,15 @@ final class AdvancedSelectionTests: XCTestCase {
         XCTAssertTrue(capabilities.formats.contains(.jpeg))
         XCTAssertFalse(capabilities.hasAdvanced)
         let model = PanelModel()
+        let overlay = InPlaceOverlay(model: model)
+        overlay.state.formats = capabilities.formats
+        overlay.state.offersAdvanced = capabilities.hasAdvanced
+        let jpegIndex = try XCTUnwrap(capabilities.formats.firstIndex(of: .jpeg))
+        let count = InPlaceRingLayout.visibleCount(capabilities.formats)
+        XCTAssertEqual(overlay.dropTarget(at: InPlaceRingLayout.position(for: jpegIndex, count: count)), .format(jpegIndex))
+        let advanced = InPlaceRingLayout.advancedZone(for: count)
+        XCTAssertNil(overlay.dropTarget(at: CGPoint(x: advanced.midX, y: advanced.midY)))
+        XCTAssertNil(overlay.dropTarget(at: InPlaceRingLayout.center))
         model.setQueuePaused(true)
         model.saveImagePreset(name: "Tiny JPEG", recipe: MediaRecipe(encoding: .jpeg, longEdge: 100), directory: nil)
         XCTAssertEqual(model.ringTitle(for: .jpeg, scope: .images, inputCount: 160), "Tiny JPEG")

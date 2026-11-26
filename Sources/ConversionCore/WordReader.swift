@@ -65,13 +65,13 @@ enum WordReader {
         func appendSection() {
             if !current.blocks.isEmpty || namedSection { sections.append(current) }
         }
-        for case let node as XMLElement in body.children ?? [] {
+        for node in contentChildren(of: body) {
             try Task.checkCancellation()
             if node.localName == "tbl" {
                 var rows = [[String]]()
-                for case let row as XMLElement in node.children ?? [] where row.localName == "tr" {
+                for row in contentChildren(of: node) where row.localName == "tr" {
                     var cells = [String]()
-                    for case let cell as XMLElement in row.children ?? [] where cell.localName == "tc" {
+                    for cell in contentChildren(of: row) where cell.localName == "tc" {
                         let text = cell.descendants(named: "p").map(paragraph).joined(separator: "\n")
                         let span = cell.descendants(named: "gridSpan").first?.value("val").flatMap(Int.init) ?? 1
                         guard span >= 1, cells.count + min(span, 129) <= 128 else { throw ContentError.limit }
@@ -115,6 +115,17 @@ enum WordReader {
         }
         appendSection()
         return ContentDocument(title: title, sections: sections)
+    }
+
+    // A Word content control can stand in for blocks, rows or cells. Only sdtContent
+    // participates in document order; its siblings describe the template control.
+    private static func contentChildren(of parent: XMLElement) -> [XMLElement] {
+        (parent.children ?? []).compactMap { $0 as? XMLElement }.flatMap { child -> [XMLElement] in
+            guard child.localName == "sdt", child.uri == parent.uri else { return [child] }
+            let contents = (child.children ?? []).compactMap { $0 as? XMLElement }
+            guard let content = contents.first(where: { $0.localName == "sdtContent" && $0.uri == child.uri }) else { return [] }
+            return contentChildren(of: content)
+        }
     }
 
     private static func paragraph(_ node: XMLNode) -> String {

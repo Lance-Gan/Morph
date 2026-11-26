@@ -56,6 +56,24 @@ final class InPlaceOverlayTests: XCTestCase {
         XCTAssertEqual(overlay.state.outputs, [output])
         XCTAssertFalse(panel.ignoresMouseEvents)
         XCTAssertEqual(panel.frame.size, InPlaceRingLayout.receiptSize)
+
+        // A completed job switches the existing nonactivating window to a receipt.
+        // A second selection must restore its keyboard role without opening the workbench.
+        XCTAssertFalse(panel.canBecomeKey)
+        overlay.show([input], at: edge, trigger: .shortcut)
+        try await until { overlay.state.formats.contains(.jpeg) }
+        XCTAssertTrue(overlay.panel === panel)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertEqual(panel.frame.size, InPlaceRingLayout.size)
+        panel.sendEvent(event)
+        try await until { model.jobs.count == 2 && model.jobs.allSatisfy { $0.status == .completed } }
+        let saved = model.jobs.flatMap(\.outputs)
+        XCTAssertEqual(Set(saved).count, 2)
+        for item in saved {
+            let image = try XCTUnwrap(CGImageSourceCreateWithURL(item as CFURL, nil))
+            XCTAssertNotNil(CGImageSourceCreateImageAtIndex(image, 0, nil))
+        }
+        XCTAssertEqual(try Data(contentsOf: input), bytes)
     }
 
     func testMixedSelectionExportsOnlySharedFormatThroughTheRing() async throws {
@@ -96,16 +114,27 @@ final class InPlaceOverlayTests: XCTestCase {
         defer { overlay.dismiss() }
         var selected: [URL] = []
         overlay.onAdvanced = { urls, _ in selected = urls }
-        overlay.show([multi, input], at: CGPoint(x: screen.frame.midX, y: screen.frame.midY), trigger: .shortcut)
-        try await until { overlay.state.offersAdvanced }
-        XCTAssertTrue(overlay.state.formats.isEmpty)
-        let panel = try XCTUnwrap(overlay.panel)
-        let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
-            timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: ",", charactersIgnoringModifiers: ",",
-            isARepeat: false, keyCode: 43))
-        panel.sendEvent(event)
-        XCTAssertEqual(selected, [multi, input])
-        XCTAssertFalse(panel.isVisible)
+        let point = CGPoint(x: screen.frame.midX, y: screen.frame.midY)
+        for comma in [",", "，"] {
+            selected = []
+            overlay.show([multi, input], at: point, trigger: .shortcut)
+            try await until { overlay.state.offersAdvanced }
+            XCTAssertTrue(overlay.state.formats.isEmpty)
+            let panel = try XCTUnwrap(overlay.panel)
+            func event(_ modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
+                try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: comma,
+                    charactersIgnoringModifiers: comma, isARepeat: false, keyCode: 43))
+            }
+            for modifier: NSEvent.ModifierFlags in [.command, .control, .option] {
+                XCTAssertFalse(overlay.key(try event(modifier)))
+                XCTAssertTrue(selected.isEmpty)
+                XCTAssertTrue(panel.isVisible)
+            }
+            panel.sendEvent(try event([]))
+            XCTAssertEqual(selected, [multi, input])
+            XCTAssertFalse(panel.isVisible)
+        }
         XCTAssertTrue(model.jobs.isEmpty)
     }
 

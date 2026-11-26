@@ -93,6 +93,38 @@ final class ContentTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), before)
     }
 
+    func testWordContentControlsPreserveVisibleSectionsRowsAndCells() throws {
+        func paragraph(_ text: String, heading: Bool = false) -> String {
+            let style = heading ? "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>" : ""
+            return "<w:p>\(style)<w:r><w:t>\(text)</w:t></w:r></w:p>"
+        }
+        func control(_ content: String) -> String {
+            "<w:sdt><w:sdtPr><w:alias w:val=\"Template metadata\"/></w:sdtPr><w:sdtContent>\(content)</w:sdtContent></w:sdt>"
+        }
+        func cell(_ text: String) -> String { "<w:tc>\(paragraph(text))</w:tc>" }
+        let section = control(paragraph("Intake results", heading: true) + control(paragraph("Sample collected at dawn.")))
+        let header = "<w:tr>\(control(cell("Station")))\(cell("Reading"))</w:tr>"
+        let data = control("<w:tr>\(cell("Estuary"))\(control(cell("18.4")))</w:tr>")
+        let table = "<w:tbl><w:tblPr/><w:tblGrid><w:gridCol/><w:gridCol/></w:tblGrid>\(header)\(data)</w:tbl>"
+        let source = try makeWord(bodyXML: paragraph("Survey", heading: true) + section + table + paragraph("Closing notes.", heading: true))
+        let original = try Data(contentsOf: source)
+        XCTAssertEqual(try engine.outline(for: source), ["Survey", "Intake results", "Closing notes."])
+        let markdown = try String(contentsOf: engine.convert(source, to: .markdown), encoding: .utf8)
+        XCTAssertTrue(markdown.contains("Sample collected at dawn."))
+        XCTAssertTrue(markdown.contains("| Station | Reading |"))
+        XCTAssertTrue(markdown.contains("| Estuary | 18.4 |"))
+        XCTAssertFalse(markdown.contains("Template metadata"))
+        let deck = try OfficePackage(Data(contentsOf: engine.convert(source, to: .pptx)))
+        let slides = deck.entries.keys.filter { $0.hasPrefix("ppt/slides/slide") && $0.hasSuffix(".xml") }
+        let cells = try slides.flatMap { name in
+            try officeXML(deck.part(name)).rootElement()?.descendants(named: "tbl").flatMap { table in
+                table.descendants(named: "tc").map { $0.descendants(named: "t").compactMap(\.stringValue).joined() }
+            } ?? []
+        }
+        XCTAssertEqual(cells, ["Station", "Reading", "Estuary", "18.4"])
+        XCTAssertEqual(try Data(contentsOf: source), original)
+    }
+
     func testWideTableReflowsAcrossSlidesWithoutLosingMergedCellAlignment() throws {
         let source = try makeWord()
         let original = try OfficePackage(Data(contentsOf: source))
@@ -301,7 +333,7 @@ final class ContentTests: XCTestCase {
         return jpeg as Data
     }
 
-    private func makeWord() throws -> URL {
+    private func makeWord(bodyXML: String? = nil) throws -> URL {
         let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         let w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
         func para(_ s: String, heading: Bool = false) -> String {
@@ -328,7 +360,7 @@ final class ContentTests: XCTestCase {
             "_rels/.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"\(rel)/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
             "word/_rels/document.xml.rels": "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"\(rel)/image\" Target=\"media/figure.jpeg\"/><Relationship Id=\"rId2\" Type=\"\(rel)/chart\" Target=\"charts/chart1.xml\"/></Relationships>",
             "word/charts/chart1.xml": chartPart,
-            "word/document.xml": "<w:document xmlns:w=\"\(w)\" xmlns:r=\"\(rel)\"><w:body>\(body)<w:sectPr/></w:body></w:document>"
+            "word/document.xml": "<w:document xmlns:w=\"\(w)\" xmlns:r=\"\(rel)\"><w:body>\(bodyXML ?? body)<w:sectPr/></w:body></w:document>"
         ]
         var bytes = parts.mapValues { Data($0.utf8) }
         bytes["word/media/figure.jpeg"] = try makeFigure()

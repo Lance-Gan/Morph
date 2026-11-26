@@ -32,6 +32,7 @@ final class OtherAppDragTests: XCTestCase {
         let overlayWindow = XCUIApplication(bundleIdentifier: "app.morph.local").windows["Morph File Actions"]
         var cases = [("text", "window"), ("promise", "window"), ("file", "window"), ("file", "full")]
         if env["MORPH_OTHER_REPEAT_ONLY"] == "1" { cases = [("file", "repeat")] }
+        if env["MORPH_OTHER_BATCH_ONLY"] == "1" { cases = [("batch", "window")] }
         defer { source.terminate() }
         for (kind, mode) in cases {
             source.launchEnvironment = ["MORPH_SOURCE_KIND": kind, "MORPH_SOURCE_ROOT": root.path, "MORPH_SOURCE_MODE": mode]
@@ -49,7 +50,8 @@ final class OtherAppDragTests: XCTestCase {
             while !logged(message), ContinuousClock.now < waitForSource { try await Task.sleep(for: .milliseconds(80)) }
             XCTAssertTrue(logged(message))
             XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.processIdentifier, senderPID)
-            let png = root.appendingPathComponent(mode == "full" ? "Sample (2).png" : "Sample.png")
+            let lastOutput = kind == "batch" ? "Batch-161.png" : (mode == "full" ? "Sample (2).png" : "Sample.png")
+            let png = root.appendingPathComponent(lastOutput)
             XCTAssertFalse(FileManager.default.fileExists(atPath: png.path))
             let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.52))
             // The drag is centered safely inside the synthetic window. The HEIC target PNG is southeast.
@@ -67,24 +69,31 @@ final class OtherAppDragTests: XCTestCase {
             XCUIElement.perform(withKeyModifiers: .shift) {
                 start.click(forDuration: 0.2, thenDragTo: finish, withVelocity: .init(rawValue: 75), thenHoldForDuration: 0.8)
             }
-            let end = ContinuousClock.now + .seconds(kind == "file" ? 8 : 2)
-            while !logged("ended operation=") || (kind == "file" && !FileManager.default.fileExists(atPath: png.path)) {
+            let suppliesFiles = kind == "file" || kind == "batch"
+            let end = ContinuousClock.now + .seconds(kind == "batch" ? 30 : (suppliesFiles ? 8 : 2))
+            while !logged("ended operation=") || (suppliesFiles && !FileManager.default.fileExists(atPath: png.path)) {
                 if ContinuousClock.now >= end { break }
                 try await Task.sleep(for: .milliseconds(100))
             }
-            XCTAssertTrue(logged("began kind=" + kind + " fileURL=" + (kind == "file" ? "true" : "false")))
+            XCTAssertTrue(logged("began kind=" + kind + " fileURL=" + (suppliesFiles ? "true" : "false")))
             XCTAssertTrue(logged("ended operation="))
             XCTAssertEqual(try Data(contentsOf: fixture), original)
             let focus = NSWorkspace.shared.frontmostApplication?.processIdentifier == senderPID
             print("OTHER_APP_QA kind=\(kind) space=\(mode) frontRetained=\(focus) \((try String(contentsOf: trace, encoding: .utf8)).replacingOccurrences(of: "\n", with: ", "))")
             XCTAssertTrue(focus)
-            if kind == "file" {
-                let data = try Data(contentsOf: png)
-                let decoded = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
-                let raster = try XCTUnwrap(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
-                XCTAssertEqual(CGImageSourceGetType(decoded) as String?, UTType.png.identifier)
-                XCTAssertEqual([raster.width, raster.height], [64, 32])
-                XCTAssertEqual(CGImageSourceGetStatusAtIndex(decoded, 0), .statusComplete)
+            if suppliesFiles {
+                let outputs = kind == "batch" ? (1...161).map { root.appendingPathComponent("Batch-\($0).png") } : [png]
+                for output in outputs {
+                    if kind == "batch" {
+                        XCTAssertEqual(try Data(contentsOf: output.deletingPathExtension().appendingPathExtension("heic")), original)
+                    }
+                    let data = try Data(contentsOf: output)
+                    let decoded = try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil))
+                    let raster = try XCTUnwrap(CGImageSourceCreateImageAtIndex(decoded, 0, nil))
+                    XCTAssertEqual(CGImageSourceGetType(decoded) as String?, UTType.png.identifier)
+                    XCTAssertEqual([raster.width, raster.height], [64, 32])
+                    XCTAssertEqual(CGImageSourceGetStatusAtIndex(decoded, 0), .statusComplete)
+                }
                 XCTAssertTrue(logged("ended operation=1"))
             } else {
                 XCTAssertFalse(FileManager.default.fileExists(atPath: png.path))

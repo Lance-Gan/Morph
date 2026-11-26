@@ -6,6 +6,8 @@ The M4 Mac ran the app copied from the build 5 DMG after ejection. A real Finder
 
 [Finder Shift-drag](evidence/v04/build5/finder/A-shift-drag.mp4) · [Check and receipt](evidence/v04/build5/finder/D-receipt-detail.mp4) · [Hover over PNG](evidence/v04/build5/finder/finder-hover.png) · [Saved output](evidence/v04/build5/finder/finder-saved.png)
 
+The **Reveal in Finder** command worked from the installed build’s success receipt. Finder initially selected the generated HEIC. The operator invoked the **Show Morph Ring** Service, read the displayed key for PNG and pressed 2. After the new 64 × 32 PNG decoded, the operator opened **Saved file actions** and chose **Reveal in Finder**. The fixture window then reported the exact PNG as selected and Finder remained frontmost. The original HEIC bytes matched. The local run for fixture `857778DB` exited 0 and is recorded in `build/evidence/v04/build5/live/receipt-reveal.log`.
+
 The installed build also completed an unmodified dwell drag through PNG decoding (43.151 s for the UI case; 38.153 s of captured footage). Center release dismissed the ring in a separate case (9.685 s; 4.537 s captured), preserving Finder focus and leaving only the original. The A, C and E files retain the recorder’s native timing, including the last frame.
 
 [Mouse-only Finder conversion](evidence/v04/build5/finder/C-mouse-only.mp4) · [Cancel at center](evidence/v04/build5/finder/E-center-cancel.mp4) · [Encoded preview and settings](V04_ADVANCED_QA.md)

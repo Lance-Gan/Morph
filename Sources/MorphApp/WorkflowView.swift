@@ -236,7 +236,7 @@ struct WorkflowView: View {
                             .accessibilityLabel("Pin \(preset.name) to \(ringScope.rawValue)")
                     }
                     Button("Run") { model.apply(preset); dismiss() }
-                        .disabled(model.phase != .ready || !model.formats.contains(preset.format))
+                        .disabled(!model.canApply(preset))
                         .accessibilityLabel("Run \(preset.name)")
                     Button { model.removePreset(preset.id) } label: { Image(systemName: "trash") }
                         .accessibilityLabel("Delete \(preset.name)")

@@ -29,17 +29,22 @@ final class DragPad: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
 
     override func mouseDown(with event: NSEvent) {}
     override func mouseDragged(with event: NSEvent) {
-        let writer: NSPasteboardWriting
+        let writers: [NSPasteboardWriting]
         switch kind {
-        case "file": writer = fixture as NSURL
-        case "promise": writer = NSFilePromiseProvider(fileType: UTType.heic.identifier, delegate: self)
-        default: writer = "Synthetic text, no file URL" as NSString
+        case "file": writers = [fixture as NSURL]
+        case "batch":
+            writers = (1...161).map { fixture.deletingLastPathComponent().appendingPathComponent("Batch-\($0).heic") as NSURL }
+        case "promise": writers = [NSFilePromiseProvider(fileType: UTType.heic.identifier, delegate: self)]
+        default: writers = ["Synthetic text, no file URL" as NSString]
         }
-        let item = NSDraggingItem(pasteboardWriter: writer)
         let origin = convert(event.locationInWindow, from: nil)
         let image = NSImage(systemSymbolName: "doc.fill", accessibilityDescription: nil)!
-        item.setDraggingFrame(CGRect(origin: origin, size: CGSize(width: 32, height: 36)), contents: image)
-        let session = beginDraggingSession(with: [item], event: event, source: self)
+        let items = writers.map { writer in
+            let item = NSDraggingItem(pasteboardWriter: writer)
+            item.setDraggingFrame(CGRect(origin: origin, size: CGSize(width: 32, height: 36)), contents: image)
+            return item
+        }
+        let session = beginDraggingSession(with: items, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = false
     }
 
@@ -80,7 +85,7 @@ final class SourceDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !staging.isEmpty, ["file", "promise", "text"].contains(kind),
+        guard !staging.isEmpty, ["file", "batch", "promise", "text"].contains(kind),
               ["window", "full", "repeat"].contains(mode) else { NSApp.terminate(nil); return }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 430),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)

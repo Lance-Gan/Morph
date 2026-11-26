@@ -75,6 +75,59 @@ final class WorkflowTests: XCTestCase {
         XCTAssertTrue(mixed.hasAdvanced)
     }
 
+    func testImagePresetRunsOnJPEGAndRejectsOversizedImageSelection() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = try image(in: folder, named: "Coast.png")
+        let jpeg = try ConversionEngine().convert(png, to: .jpeg)
+        let original = try Data(contentsOf: jpeg)
+        let model = PanelModel()
+        model.saveImagePreset(name: "Small JPEG", recipe: .init(encoding: .jpeg, longEdge: 24), directory: nil)
+        let preset = try XCTUnwrap(model.presets.first)
+        model.receive([jpeg])
+        try await wait { model.phase == .ready }
+        XCTAssertFalse(model.formats.contains(.jpeg))
+        XCTAssertTrue(model.canApply(preset))
+        model.apply(preset)
+        try await wait { model.phase == .done }
+        let output = try XCTUnwrap(model.outputs.first)
+        let stream = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(stream, 0, nil))
+        XCTAssertEqual(CGImageSourceGetType(stream) as String?, "public.jpeg")
+        XCTAssertEqual(max(image.width, image.height), 24)
+        XCTAssertNotEqual(output, jpeg)
+        XCTAssertEqual(try Data(contentsOf: jpeg), original)
+
+        let many = try (0...MediaEngine.maximumInputCount).map { index in
+            let url = folder.appendingPathComponent("Image-\(index).png")
+            try FileManager.default.linkItem(at: png, to: url)
+            return url
+        }
+        model.receive(many)
+        try await wait { model.phase == .ready }
+        XCTAssertTrue(model.formats.contains(.jpeg))
+        XCTAssertFalse(model.canApply(preset))
+        model.apply(preset)
+        XCTAssertEqual(model.jobs.count, 1)
+    }
+
+    func testReplacingPinnedFormatPreservesItsPositionAfterRestart() async throws {
+        let folder = try temporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = folder.appendingPathComponent("session.json")
+        let model = PanelModel(storeURL: journal)
+        model.saveImagePreset(name: "Original JPEG", recipe: .init(encoding: .jpeg), directory: nil)
+        model.savePreset(named: "Proof PDF", format: .pdf)
+        let pdf = try XCTUnwrap(model.presets.last)
+        model.pin(pdf, to: .images)
+        model.saveImagePreset(name: "Client JPEG", recipe: .init(encoding: .jpeg, longEdge: 24), directory: nil)
+        XCTAssertEqual(model.pinnedPresets(for: .images).map(\.name), ["Client JPEG", "Proof PDF"])
+        await model.finishForTermination()
+        let reopened = PanelModel(storeURL: journal)
+        XCTAssertEqual(reopened.pinnedPresets(for: .images).map(\.name), ["Client JPEG", "Proof PDF"])
+        XCTAssertEqual(reopened.ringFormats([.pdf, .png], scope: .images, inputCount: 1), [.jpeg, .pdf, .png])
+    }
+
     func testMediaPlanJournalsActualOutputsAcrossMergeAndReorderedPageExport() async throws {
         let folder = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }

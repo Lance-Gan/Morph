@@ -153,13 +153,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             // Services can transiently activate its provider. Hand key ownership
             // back to the calling Finder before ordering the nonactivating panel.
             guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { return }
-            if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier {
+            let workspace = NSWorkspace.shared
+            let providerPID = ProcessInfo.processInfo.processIdentifier
+            let finderPID = finder.processIdentifier
+            guard let front = workspace.frontmostApplication?.processIdentifier,
+                  front == finderPID || front == providerPID else { return }
+            inspector.close()
+            overlay.dismiss()
+            if front == providerPID || NSApp.isActive {
                 NSApp.yieldActivation(to: finder)
                 _ = finder.activate(options: [])
-                for _ in 0..<20 where !finder.isActive && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(15)) }
             }
-            guard !Task.isCancelled, finder.isActive else { return }
-            inspector.close()
+            // Finder can report isActive before Services finishes transferring the
+            // foreground session. Let that transfer settle before borrowing key focus.
+            var finderWasFront = false
+            let deadline = ContinuousClock.now + .seconds(1)
+            while !Task.isCancelled, ContinuousClock.now < deadline {
+                let front = workspace.frontmostApplication?.processIdentifier
+                guard front == finderPID || front == providerPID else { return }
+                let finderOwnsFocus = front == finderPID && !NSApp.isActive
+                if finderOwnsFocus && finderWasFront { break }
+                finderWasFront = finderOwnsFocus
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            guard !Task.isCancelled, workspace.frontmostApplication?.processIdentifier == finderPID,
+                  finder.isActive, !NSApp.isActive else { return }
             overlay.show(urls, at: point, trigger: .shortcut)
         }
     }

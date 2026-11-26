@@ -115,9 +115,13 @@ enum InPlaceRingLayout {
         return nearest?.0 ?? current
     }
 
-    static func filtered(_ formats: [OutputFormat], query: String) -> [OutputFormat] {
+    static func filtered(_ formats: [OutputFormat], query: String, titles: [OutputFormat: String] = [:]) -> [OutputFormat] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return formats.filter { term.isEmpty || ($0.listTitle + " " + $0.rawValue + " " + $0.pathExtension).localizedCaseInsensitiveContains(term) }
+        guard !term.isEmpty else { return formats }
+        return formats.filter { format in
+            [titles[format], format.listTitle, format.rawValue, format.pathExtension]
+                .compactMap { $0 }.contains { $0.localizedCaseInsensitiveContains(term) }
+        }
     }
 }
 
@@ -293,6 +297,10 @@ struct InPlaceRingContent: View {
     private func petal(_ index: Int) -> some View {
         let more = state.formats.count > InPlaceRingLayout.limit && index == count - 1
         let format = state.formats[index]
+        let spokenTitle: String
+        if more { spokenTitle = "More formats" }
+        else if let preset = state.presetName(for: format) { spokenTitle = "Apply " + preset }
+        else { spokenTitle = "Convert to " + format.listTitle }
         let selected = state.highlighted == index
         let shape = NodeShape(design: state.design)
         return Button {
@@ -326,7 +334,7 @@ struct InPlaceRingContent: View {
         .buttonStyle(.plain)
         .scaleEffect(selected && !reduceMotion ? 1.045 : 1)
         .animation(reduceMotion ? nil : RingMotion.focus, value: selected)
-        .accessibilityLabel(more ? "More formats" : "Convert to " + format.listTitle)
+        .accessibilityLabel(spokenTitle)
         .accessibilityHint(more ? "Open the searchable format list." : format.panelHint + " Shortcut \(index + 1).")
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(more ? "in-place-more" : "in-place-" + format.rawValue)
@@ -352,7 +360,7 @@ struct InPlaceRingContent: View {
     }
 
     private var formatList: some View {
-        let results = InPlaceRingLayout.filtered(state.formats, query: state.query)
+        let results = state.filteredFormats
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Button {
@@ -379,8 +387,12 @@ struct InPlaceRingContent: View {
                             Button { state.select(format) } label: {
                                 HStack {
                                     Image(systemName: format.panelSymbol).frame(width: 22)
-                                    Text(format.listTitle)
+                                    Text(state.presetName(for: format) ?? format.listTitle)
+                                        .lineLimit(1).truncationMode(.middle)
                                     Spacer()
+                                    if state.presetName(for: format) != nil {
+                                        Text(format.panelTitle).font(.caption).foregroundStyle(.secondary)
+                                    }
                                     if selected { Image(systemName: "return").accessibilityHidden(true) }
                                 }
                                 .padding(.horizontal, 8).frame(height: 29)

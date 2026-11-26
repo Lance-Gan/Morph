@@ -18,6 +18,11 @@ final class InPlaceRingState: ObservableObject {
     @Published var isKeyboard = false
     @Published var selectedFormat: OutputFormat?
     @Published var titles: [OutputFormat: String] = [:]
+    func presetName(for format: OutputFormat) -> String? {
+        guard let title = titles[format], title != format.panelTitle else { return nil }
+        return title
+    }
+    var filteredFormats: [OutputFormat] { InPlaceRingLayout.filtered(formats, query: query, titles: titles) }
     @Published var compactReceipt = false
     @Published var outputs: [URL] = []
     @Published var advancedHighlighted = false
@@ -36,7 +41,8 @@ enum OverlayTrigger { case drag, shortcut }
 /// A nonactivating window. The file manager stays frontmost even while the
 /// keyboard is temporarily directed to this panel.
 final class FileActionPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
+    var acceptsKeyboard = true
+    override var canBecomeKey: Bool { acceptsKeyboard }
     override var canBecomeMain: Bool { false }
     var handleKey: ((NSEvent) -> Bool)?
     override func sendEvent(_ event: NSEvent) {
@@ -165,6 +171,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         guard let panel, let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main else { return }
         panel.setFrame(PanelPlacement.frame(size: InPlaceRingLayout.size, anchor: point, screen: screen.visibleFrame), display: false)
         panel.ignoresMouseEvents = trigger == nil
+        panel.acceptsKeyboard = keyboard
         if keyboard {
             panel.makeKeyAndOrderFront(nil)
             // Detect clicks outside the key panel even when Finder was already active.
@@ -193,14 +200,21 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
 
     enum DropTarget: Equatable { case format(Int), advanced }
 
+    func dropTarget(at point: CGPoint) -> DropTarget? {
+        if state.offersAdvanced {
+            let count = InPlaceRingLayout.visibleCount(state.formats)
+            if Capsule().path(in: InPlaceRingLayout.advancedZone(for: count)).contains(point) { return .advanced }
+        }
+        return InPlaceRingLayout.target(at: point, formats: state.formats, design: state.design).map(DropTarget.format)
+    }
+
     func target(for sender: NSDraggingInfo, in view: NSView) -> DropTarget? {
-        guard trigger == .drag, state.offersAdvanced, sender.draggingSourceOperationMask.contains(.copy), let panel else { return nil }
+        guard trigger == .drag, sender.draggingSourceOperationMask.contains(.copy), let panel else { return nil }
         let location = panel.convertPoint(toScreen: sender.draggingLocation)
         guard hypot(location.x - anchor.x, location.y - anchor.y) >= 10 else { return nil }
         let original = view.convert(sender.draggingLocation, from: nil)
         let point = CGPoint(x: original.x, y: view.isFlipped ? original.y : view.bounds.height - original.y)
-        if Capsule().path(in: InPlaceRingLayout.advancedZone(for: InPlaceRingLayout.visibleCount(state.formats))).contains(point) { return .advanced }
-        return InPlaceRingLayout.target(at: point, formats: state.formats, design: state.design).map(DropTarget.format)
+        return dropTarget(at: point)
     }
 
     func drop(_ sender: NSDraggingInfo, in view: NSView) -> Bool {
@@ -231,7 +245,10 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         guard !event.isARepeat,
               event.modifierFlags.intersection([.control, .command, .option]).isEmpty else { return false }
         if !state.showsList {
-            if event.charactersIgnoringModifiers == "," { openAdvanced(); return true }
+            if event.charactersIgnoringModifiers == "," || event.charactersIgnoringModifiers == "，" {
+                openAdvanced()
+                return true
+            }
             guard !state.formats.isEmpty else { return false }
             let count = InPlaceRingLayout.visibleCount(state.formats)
             func confirm(_ index: Int) {
@@ -254,7 +271,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
             state.highlighted = InPlaceRingLayout.next(from: state.highlighted, direction: direction, formats: state.formats)
             return true
         }
-        let visible = InPlaceRingLayout.filtered(state.formats, query: state.query)
+        let visible = state.filteredFormats
         let indices = visible.compactMap { state.formats.firstIndex(of: $0) }
         guard !indices.isEmpty else { return false }
         let position = state.highlighted.flatMap { indices.firstIndex(of: $0) }
@@ -274,8 +291,15 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         releaseGrace?.cancel()
         trigger = nil
         state.selectedFormat = format
-        panel?.ignoresMouseEvents = true
-        panel?.resignKey()
+        if let panel {
+            let wasKey = panel.isKeyWindow
+            // Ordering out lets AppKit return key focus to the source application.
+            // Present the progress and receipt in place as a mouse-only panel.
+            if wasKey { panel.orderOut(nil) }
+            panel.acceptsKeyboard = false
+            panel.ignoresMouseEvents = true
+            if wasKey { panel.orderFrontRegardless() }
+        }
         observedJob = id
         activityChanged(model.jobs)
     }
