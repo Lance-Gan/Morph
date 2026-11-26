@@ -1,5 +1,13 @@
 # Advanced file actions and presentation preview
 
+## Installed build 5 evidence
+
+The build 5 inspector encoded a real JPEG from the generated 1440 × 860 image. The 640-pixel longest edge yielded a 640 × 382 JPEG. The external reader decoded the export and the original bytes matched. The 14.625-second H.264 recording contains the isolated Morph window without audio. A later assertion in the same test concerned the preset disclosure arrow; the export and its verification had finished before that assertion.
+
+[Encoded preview film](evidence/v04/build5/advanced/F-encoded-preview.mp4) · [Actual comparison](evidence/v04/build5/advanced/actual-preview.png) · [Invalid size](evidence/v04/build5/advanced/invalid-image-size.png) · [File actions](evidence/v04/build5/advanced/advanced-options.png)
+
+The settings case passed in 8.503 s. Its captured Options sheet shows favorite formats, conversion presets and the image scope of the ring customizer. [Ring settings](evidence/v04/build5/advanced/ring-preferences.png)
+
 ## Build 5 regression checks
 
 On the same Mac, two actual PowerPoint drafts were independently unzipped after editing a title and changing its visual style. The title remained editable DrawingML text in both. The Studio background was `153A40` and the Paper background was `F9F7EF`. The source DOCX was byte-identical. The editor now rebuilds the outline when a setting changes its content and refreshes the encoded draft when the style changes. The installed GUI driver explicitly changes Studio to Paper after editing the first slide. Its final-package film needs an unlocked session.

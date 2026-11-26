@@ -6,6 +6,10 @@ The M4 Mac ran the app copied from the build 5 DMG after ejection. A real Finder
 
 [Finder Shift-drag](evidence/v04/build5/finder/A-shift-drag.mp4) · [Check and receipt](evidence/v04/build5/finder/D-receipt-detail.mp4) · [Hover over PNG](evidence/v04/build5/finder/finder-hover.png) · [Saved output](evidence/v04/build5/finder/finder-saved.png)
 
+The installed build also completed an unmodified dwell drag through PNG decoding (43.151 s for the UI case; 38.153 s of captured footage). Center release dismissed the ring in a separate case (9.685 s; 4.537 s captured), preserving Finder focus and leaving only the original. The A, C and E files retain the recorder’s native timing, including the last frame.
+
+[Mouse-only Finder conversion](evidence/v04/build5/finder/C-mouse-only.mp4) · [Cancel at center](evidence/v04/build5/finder/E-center-cancel.mp4) · [Encoded preview and settings](V04_ADVANCED_QA.md)
+
 The earlier comparisons and recordings below document their own builds. [Installer identities](INSTALL_QA.md) · [Current status](STATUS.md)
 
 The comparison was run on an Apple Silicon Mac with one 1512 × 982 pt Retina display under macOS 26.6.1. Candidate images below use an actual NSPanel, SwiftUI glass and WindowServer capture. Patterned, white and dark canvases in the material tests are generated backdrops. Finder movies show a real file selection and a native drag. The five user diagrams supplied the action concept and feedback sequence. [Candidate findings](V04_VISUAL_RESEARCH.md)
