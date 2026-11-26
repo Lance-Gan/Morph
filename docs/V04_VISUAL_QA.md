@@ -1,5 +1,17 @@
 # Morph 0.4 visual and interaction checks
 
+## Installed build 7
+
+The ejected DMG installation ran on the M4 Mac with macOS 26.6.1. Each operator checked the installed executable’s SHA-256, beginning `69d071d7`, before the gesture. Finder displayed a new folder containing one generated red-and-white HEIC. ScreenCaptureKit recorded that folder’s content area and the tested Morph panel with audio disabled. The shared movies keep the recorder’s timing, including the final frame. [Installer and source identities](INSTALL_QA.md)
+
+| Finder action | What happened on the Mac |
+| --- | --- |
+| Shift-drag onto PNG | The real drag followed three successful keyboard invocations on the same running copy. JPEG, PDF and PNG appeared beside the file. Releasing on PNG created `Morph test FCDFD56B.png` beside the original and left Finder frontmost. The UI case took 48.279 s. The video lasts 14.520 s and the first independently recognized frame with all three formats is at 9.587 s. [Watch the drag](evidence/v04/build7/finder/A-shift-drag.mp4) |
+| Drag and dwell without a modifier | The fixture `3A85EFE5` produced the same PNG through the mouse-only route. The test moves at four points per second to keep the pointer inside the dwell tolerance. The case took 81.491 s, and the film lasts 46.000 s. [Watch the mouse-only drag](evidence/v04/build7/finder/C-mouse-only.mp4) |
+| Release at the center | The observed ring dismissed, Finder retained focus and the fixture `D685D177` contained only the original HEIC. The UI case took 51.002 s. The video lasts 13.700 s with three readable formats at 11.278 s. [Watch the cancellation](evidence/v04/build7/finder/E-center-cancel.mp4) |
+
+Both converted PNGs reopened at 64 × 32 pixels, decoded to TIFF, and matched SHA-256 `9ba6b9c485a34dc9a19a1606a2f0a110da6f38ccfcb800c5b18b638568044922`. All three originals matched the repository fixture byte for byte. The first cancellation assertion expired while XCTest was still resolving the icon. Its independent video showed the panel appearing at 10.400 s and disappearing. The corrected observer now watches through the drag’s return and the rerun passed. [Ring](evidence/v04/build7/finder/finder-ring.png) · [Selected target](evidence/v04/build7/finder/finder-hover.png) · [Expanded receipt](evidence/v04/build7/finder/finder-saved.png)
+
 ## Installed build 5
 
 The M4 Mac ran the app copied from the build 5 DMG after ejection. A real Finder Shift-drag changed a generated HEIC into a 64 × 32 PNG. The output decoded, the original bytes matched, and Finder retained focus. The complete 11.425-second test and the 6.77-second filtered movie have different start and end points. The expanded detail clip uses the timing of the same conversion.

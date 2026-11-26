@@ -264,7 +264,10 @@ final class FinderDragTests: XCTestCase {
         case "cancel":
             let owner = try XCTUnwrap(running.first { $0.bundleURL?.resolvingSymlinksInPath().path == expectedApp.path }?.processIdentifier)
             let observer = Task.detached {
-                for _ in 0..<90 {
+                // XCTest may spend several seconds resolving Finder's icon before mouse-down.
+                // Watch the entire synthesized drag, then stop as soon as the gesture returns.
+                let deadline = ContinuousClock.now + .seconds(60)
+                while !Task.isCancelled, ContinuousClock.now < deadline {
                     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String:Any]] ?? []
                     if windows.contains(where: { w in
                         guard w[kCGWindowOwnerPID as String] as? pid_t == owner,
@@ -272,7 +275,7 @@ final class FinderDragTests: XCTestCase {
                               let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { return false }
                         return abs(r.width - 360) < 2 && abs(r.height - 320) < 2 && r.contains(origin)
                     }) { return true }
-                    try await Task.sleep(for: .milliseconds(70))
+                    try? await Task.sleep(for: .milliseconds(70))
                 }
                 return false
             }
@@ -281,7 +284,8 @@ final class FinderDragTests: XCTestCase {
             XCUIElement.perform(withKeyModifiers: .shift) {
                 start.click(forDuration: 0.25, thenDragTo: center, withVelocity: .init(rawValue: 35), thenHoldForDuration: 1.2)
             }
-            let nativeRingWasVisible = try await observer.value
+            observer.cancel()
+            let nativeRingWasVisible = await observer.value
             XCTAssertTrue(nativeRingWasVisible)
             try await Task.sleep(for: .milliseconds(850))
             XCTAssertEqual(try Data(contentsOf: fixture.input), fixture.original)
