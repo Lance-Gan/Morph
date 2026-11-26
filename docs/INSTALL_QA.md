@@ -1,5 +1,22 @@
 # Morph installation checks
 
+## Morph 0.4.0 build 7 · November 26
+
+The clean product archive came from `d8df0de0d1777880299051922be192b34c138d41`. The local packager produced a two-architecture Release. After mounting the disk image read-only, the copied application matched the mounted app, the extracted ZIP and the separate clean Xcode product. Both architectures and the deep, strict ad-hoc signature were verified, including after ejection. The acceptance operators launched the ejected application from its separate temporary Applications folder. [Interactive and Release tests](TESTING.md)
+
+| Artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build7-reviewed/Morph-0.4.0-build7-reviewed-macOS-dev.dmg` | `99e44882d0da4035124cdb1c8a7ad0292a9d6432c47df7fc938c375710a286f8` |
+| `build/candidates/0.4.0-build7-reviewed/Morph-dev.zip` | `81e678170eab30a1eef0f587ca3567fce3603222ae640c25fed7eb2ee8156d2d` |
+| Installed `Morph.app/Contents/MacOS/Morph` | `69d071d79599310ccbc57581991f0e31e068deac0da7f3f3aa88522efdbda030` |
+
+```sh
+candidate=build/candidates/0.4.0-build7-reviewed
+bash scripts/verify-install.sh "$candidate/Morph-0.4.0-build7-reviewed-macOS-dev.dmg" "$candidate/Morph-dev.zip"
+```
+
+Earlier build 6 restored repeated keyboard operation but allowed Morph to become frontmost during an active drag. Build 7 restores native drag key eligibility and keeps the resulting receipt passive. Use the build 7 DMG above for the corrected implementation.
+
 ## Reviewed Morph 0.4.0 build 6 · November 26
 
 The source archive of `99d66004b52bf44397eb77b6092f619e9de23b8a` produced a universal, locally ad-hoc signed developer app. The read-only DMG was mounted, its app copied to a fresh temporary Applications directory, and the image ejected. The clean build, the installed copy, the ZIP and the mounted bundle matched file for file. Deep strict code signing and both arm64 and x86_64 slices passed. The ejected installed copy ran the repeated Finder Service tests. [Test results](TESTING.md)
@@ -10,7 +27,7 @@ The source archive of `99d66004b52bf44397eb77b6092f619e9de23b8a` produced a univ
 | `build/candidates/0.4.0-build6-reviewed/Morph-dev.zip` | `aaa8eda2d5ee45071522675a715db479816f76b47f236763b9a684a29fc3d218` |
 | Installed `Morph.app/Contents/MacOS/Morph` | `044e71e0031effc1ad7666cca0caf396bbc7e43995922184f3640be644ea226d` |
 
-The preliminary installer under `0.4.0-build6/` reproduced a Finder keyboard failure and is retained locally for comparison. For installation, use the `0.4.0-build6-reviewed` directory in the table. Packages remain local, and no Developer ID notarization or paid service was used.
+The preliminary installer under `0.4.0-build6/` reproduced a Finder keyboard failure and is retained locally for comparison. For reproducing the later build 6 results use the `0.4.0-build6-reviewed` directory in that table. Packages remain local, and no Developer ID notarization or paid service was used.
 
 To reproduce the read-only mount, signature, architecture, bundle comparison and ejection checks for local Morph artifacts, run the following in the repository root. The script prints the verified test installation path and all three hashes.
 

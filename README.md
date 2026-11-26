@@ -16,6 +16,8 @@ After Morph has verified and saved the output, the check draws and the receipt e
 
 You can try the same drag with a file on the Finder desktop or in an external app that supplies local file URLs. The source app must stay in front. A dragged web link, text selection or promised export does not supply local files. **Activity → Options → Finder file ring** lets you choose Shift or Option, turn the gesture off, or enable **Open Morph at login**. [Drag behavior and secondary-click experiment](docs/IN_PLACE_GESTURES.md)
 
+macOS controls access to the physical Desktop folder. In the recorded Desktop trial, the ring appeared over the generated file and macOS requested access. The app did not receive access, and no copy was saved there. You can review your choice under **System Settings → Privacy & Security → Files & Folders**. Finder folders that Morph can read and write have their own verified conversion examples. [Physical Desktop test](docs/BLOCKERS.md)
+
 ## Use the ring for more than one-step conversion
 
 Choose **Advanced** on the ring, drop the file directly onto **Advanced**, or press **,** in the keyboard ring. The file inspector opens beside the selection. These examples use its English controls.
@@ -82,7 +84,7 @@ To change the in-place Services shortcut, open **System Settings → Keyboard �
 
 **Morph 0.4.0** targets macOS 14 or later. macOS 26 uses native Liquid Glass. Earlier supported versions use system materials. The packaging script checks both Apple Silicon and Intel executable slices. Find the hardware and operating systems exercised in the [test report](docs/TESTING.md).
 
-The reviewed local installer is `build/candidates/0.4.0-build6-reviewed/Morph-0.4.0-build6-reviewed-macOS-dev.dmg`. Build 6 keeps keyboard focus with the in-place ring during repeated Finder invocations, accepts the full-width comma shortcut, and preserves content controls in Word templates. Earlier install packages and their recordings have separate identities. [Installer hashes and test scope](docs/INSTALL_QA.md)
+The reviewed local installer is `build/candidates/0.4.0-build7-reviewed/Morph-0.4.0-build7-reviewed-macOS-dev.dmg`. Build 7 keeps Finder in front for native file drags and repeated keyboard invocations. It also accepts the full-width comma shortcut and preserves content controls in Word templates. Earlier install packages and their recordings have separate identities. [Installer hashes and test scope](docs/INSTALL_QA.md)
 
 **From a development disk image.** Open the development DMG for your version, drag **Morph** to **Applications**, eject the image, and open your installed copy. Quit an older running copy before replacing it. The package uses local ad-hoc signing. Developer ID signing and Apple notarization are reserved for a future distribution build. If Gatekeeper blocks a transferred build, build the app on the target Mac using the steps below.
 

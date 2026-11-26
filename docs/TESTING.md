@@ -1,5 +1,11 @@
 # Morph verification
 
+## Reviewed build 7 on the M4 Mac
+
+Two independent source archives of `d8df0de` matched across every file under Sources, Resources and tests, plus Package.swift. The Release suite built with Swift 6.2.3, Xcode 26.2 and warnings as errors in 48.61 s. Its 75 nonwindow cases took 101.456 s and nine native-window cases took 16.173 s. Every pass was matched to the compiled inventory: **84 of 84 distinct cases**, with zero skips, failures or duplicates. The filter and build flags match the build 6 commands below. The complete logs are under `build/evidence/v04/build7-reviewed/strict-*`.
+
+The separately installed, ejected build again passed Finder **Shift–Command–M → 2** on two different generated HEICs in the same process. Both 64 × 32 PNGs decoded, their source bytes matched and Finder retained foreground. Full-width comma opened the in-place inspector and Escape returned to the same Finder window. The successful operator logs are `service-{first,repeat,advanced-repeat}.log` under `build/evidence/v04/build7-reviewed/`. An earlier operator preflight detected a previous receipt and stopped before creating a fixture or sending input. [How the panel keeps Finder in front](GESTURE_RESEARCH.md)
+
 ## Reviewed build 6 on the M4 Mac
 
 The source archive of `99d6600` was compiled with Xcode 26.2 using `xcrun swift build -c release --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors`. The same Release bundle ran two disjoint selections using `xcrun swift test -c release --skip-build`. The window filter was `InPlaceOverlayTests|PanelRenderTests|testCaptureInPlaceMaterialAndClearWindow|testSelectionToActionablePetals`. The complementary run used `--skip` with the same expression. Both runs set the three capture directories and `MORPH_RUN_BENCHMARKS=1`. The nine window cases passed in 17.173 s, the remaining 75 passed in 100.890 s. Comparing every passing method against `xcrun swift test -c release list --skip-build` established **84 of 84 unique cases, zero skips or duplicates**. The additional cases cover two saved-preset regressions and Word template content controls. Logs are `strict-{build,gui,rest}.log` and `test-inventory.txt` under `build/evidence/v04/build6-reviewed/`.

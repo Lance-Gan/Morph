@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 · Build 7
+
+* During a file drag, the floating ring lets AppKit direct drag events to its panel while Finder keeps foreground focus. After the drop, the progress and saved-file receipt stay passive.
+
 ## 0.4.0 · Build 6
 
 * Repeated Finder Services invocations now wait for Finder to regain keyboard focus. The comma shortcut accepts both half-width and full-width punctuation.
