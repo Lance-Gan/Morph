@@ -82,7 +82,7 @@ To change the in-place Services shortcut, open **System Settings â†’ Keyboard â†
 
 **Morph 0.4.0** targets macOS 14 or later. macOS 26 uses native Liquid Glass. Earlier supported versions use system materials. The packaging script checks both Apple Silicon and Intel executable slices. Find the hardware and operating systems exercised in the [test report](docs/TESTING.md).
 
-In the development workspace, the build 5 candidate is in `build/candidates/0.4.0-build5/`. It keeps edited slide titles when you change styles and checks a selection's supported operations before showing them. The original build 4 installer used for the published Finder captures remains at `build/Morph-0.4.0-macOS-dev.dmg`. [Installer hashes and test scope](docs/INSTALL_QA.md)
+The reviewed local installer is `build/candidates/0.4.0-build6-reviewed/Morph-0.4.0-build6-reviewed-macOS-dev.dmg`. Build 6 keeps keyboard focus with the in-place ring during repeated Finder invocations, accepts the full-width comma shortcut, and preserves content controls in Word templates. Earlier install packages and their recordings have separate identities. [Installer hashes and test scope](docs/INSTALL_QA.md)
 
 **From a development disk image.** Open the development DMG for your version, drag **Morph** to **Applications**, eject the image, and open your installed copy. Quit an older running copy before replacing it. The package uses local ad-hoc signing. Developer ID signing and Apple notarization are reserved for a future distribution build. If Gatekeeper blocks a transferred build, build the app on the target Mac using the steps below.
 

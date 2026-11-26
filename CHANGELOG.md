@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 · Build 6
+
+* Repeated Finder Services invocations now wait for Finder to regain keyboard focus. The comma shortcut accepts both half-width and full-width punctuation.
+* A batch that exceeds the advanced recipe limit can still drop onto any eligible quick format. Ring search accepts preset names and filename extensions.
+* A saved JPEG resize recipe works on JPEG inputs. Replacing a pinned recipe keeps it in the same position.
+* DOCX conversion retains paragraphs and table data wrapped in Word content controls, including editable table cells in PowerPoint.
+
 ## 0.4.0 · Build 5 candidate
 
 * Changing a PowerPoint from Studio to Paper keeps reviewed slide titles and regenerates the preview with the selected style.

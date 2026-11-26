@@ -2,6 +2,8 @@
 
 ## Version 0.4
 
+Build 6 preserves block, row and cell content controls in Word templates. A generated Word document carried a controlled paragraph and a two-column reading. LibreOffice displayed both in the source. In the previous export the controlled paragraph, the Station header and the Estuary row disappeared. Independent inspection of the corrected native PowerPoint table found the rows `Station | Reading` and `Estuary | 18.4`. The text also survived in Markdown and the original DOCX bytes matched. All ten strict document regression cases passed. Local evidence is in `build/evidence/v04/document/word-controls-{test-red.log,test-green.log,source-visible.txt,readback.log}`.
+
 | PowerPoint mode | Content and editing | Controls |
 |---|---|---|
 | Faithful | Reflows the extracted source into native text, tables, supported charts and individual pictures. Dense pages can span several slides. | Studio/Paper styling, text density and editable slide titles. |

@@ -1,4 +1,18 @@
-# Morph 0.2.0 installation check
+# Morph installation checks
+
+## Reviewed Morph 0.4.0 build 6 · November 26
+
+The source archive of `99d66004b52bf44397eb77b6092f619e9de23b8a` produced a universal, locally ad-hoc signed developer app. The read-only DMG was mounted, its app copied to a fresh temporary Applications directory, and the image ejected. The clean build, the installed copy, the ZIP and the mounted bundle matched file for file. Deep strict code signing and both arm64 and x86_64 slices passed. The ejected installed copy ran the repeated Finder Service tests. [Test results](TESTING.md)
+
+| Artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build6-reviewed/Morph-0.4.0-build6-reviewed-macOS-dev.dmg` | `8a479c7b6e1d18a3c13954b07d627e588d8d9dbfbaae5363932409b9af3c3a0b` |
+| `build/candidates/0.4.0-build6-reviewed/Morph-dev.zip` | `aaa8eda2d5ee45071522675a715db479816f76b47f236763b9a684a29fc3d218` |
+| Installed `Morph.app/Contents/MacOS/Morph` | `044e71e0031effc1ad7666cca0caf396bbc7e43995922184f3640be644ea226d` |
+
+The preliminary installer under `0.4.0-build6/` reproduced a Finder keyboard failure and is retained locally for comparison. For installation, use the `0.4.0-build6-reviewed` directory in the table. Packages remain local, and no Developer ID notarization or paid service was used.
+
+## Morph 0.2.0 installation check
 
 The development disk image installed and launched on an Apple Silicon Mac running macOS 26.6.1 (25G76) on November 22, 2026. The test copied the app into a fresh, private temporary Applications directory on the login desktop, ejected the disk image, then opened that exact copy. The test finished by quitting and removing the temporary installation and reopening the project’s Release app.
 
