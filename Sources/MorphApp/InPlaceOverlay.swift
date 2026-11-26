@@ -171,7 +171,8 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         guard let panel, let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) ?? NSScreen.main else { return }
         panel.setFrame(PanelPlacement.frame(size: InPlaceRingLayout.size, anchor: point, screen: screen.visibleFrame), display: false)
         panel.ignoresMouseEvents = trigger == nil
-        panel.acceptsKeyboard = keyboard
+        // AppKit can lend a nonactivating drag destination key status without activating Morph.
+        panel.acceptsKeyboard = trigger != nil
         if keyboard {
             panel.makeKeyAndOrderFront(nil)
             // Detect clicks outside the key panel even when Finder was already active.

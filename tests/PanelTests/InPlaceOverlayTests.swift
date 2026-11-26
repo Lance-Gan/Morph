@@ -60,6 +60,7 @@ final class InPlaceOverlayTests: XCTestCase {
         // A completed job switches the existing nonactivating window to a receipt.
         // A second selection must restore its keyboard role without opening the workbench.
         XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(panel.isKeyWindow)
         overlay.show([input], at: edge, trigger: .shortcut)
         try await until { overlay.state.formats.contains(.jpeg) }
         XCTAssertTrue(overlay.panel === panel)
@@ -148,6 +149,9 @@ final class InPlaceOverlayTests: XCTestCase {
         defer { overlay.dismiss() }
         let p = CGPoint(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY)
         overlay.show([input], at: p, trigger: .drag)
+        let panel = try XCTUnwrap(overlay.panel)
+        XCTAssertTrue(panel.canBecomeKey)
+        XCTAssertFalse(panel.isKeyWindow, "Showing the drag target alone must preserve key focus.")
         overlay.dragEnded()
         try await until { overlay.panel?.isVisible == false }
         overlay.show([input], at: p, trigger: .shortcut)
@@ -159,5 +163,6 @@ final class InPlaceOverlayTests: XCTestCase {
         overlay.show([input, remote], at: p, trigger: .drag)
         XCTAssertTrue(overlay.state.formats.isEmpty)
         XCTAssertEqual(overlay.state.message, "Choose local files in Finder.")
+        XCTAssertFalse(panel.canBecomeKey)
     }
 }
