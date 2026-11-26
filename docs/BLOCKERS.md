@@ -1,6 +1,6 @@
 # 外部阻塞与验收边界
 
-本轮核心路径已通过。可选实机覆盖缺少第二台显示器、Intel Mac 与旧版系统。本轮未切换全局辅助功能设置；这些专项的实测范围见 TESTING。
+当前可复现的外部阻塞是 macOS 对 Morph 访问桌面文件夹的授权。Finder 快捷键、拖放、安装包及系统兼容性的实测结果按版本记录在 [验收记录](TESTING.md)。本机为单显示器 M4，Intel、macOS 14、双屏及 VoiceOver 实际朗读仍待专项验收。
 
 ## Build 5 physical Desktop consent on November 26
 

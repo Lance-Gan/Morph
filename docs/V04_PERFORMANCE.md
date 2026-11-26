@@ -1,5 +1,11 @@
 # Morph 0.4 performance, output safety and recovery
 
+## Build 6 repeat check
+
+The frozen build 6 archive repeated the real two-process recovery fixture. The first child intentionally exited 73 immediately after publishing a PNG. After reopening the saved queue, the second child retained that verified output and finished the two remaining pages. Independently decoding all three files confirmed page order 3, 1, 2, with the original PDF SHA-256 and the first output unchanged. The runner exited 0. Local log `build/evidence/v04/build6-reviewed/interrupted-media-recovery.log`. Run `scripts/test-media-recovery.sh` to reproduce with generated data.
+
+In the same archive's Release suite, 45 paced batches completed 180 deliveries in 97.200 seconds. Descriptor counts stayed at five between batches and the process consumed 0.0044 CPU seconds in the final 3.021-second quiet interval. These measurements describe the queue test process. [Release suite and window timings](TESTING.md)
+
 Test host on 2026-11-25: Apple M4, macOS 26.6.1, Xcode 26.2. The comparison used the archived 0.3 commit `20775ef` and the v0.4 working tree on the same machine. These figures describe this run under ordinary concurrent desktop load.
 
 ## Conversion and persisted queue

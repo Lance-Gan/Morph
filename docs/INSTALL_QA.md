@@ -12,6 +12,13 @@ The source archive of `99d66004b52bf44397eb77b6092f619e9de23b8a` produced a univ
 
 The preliminary installer under `0.4.0-build6/` reproduced a Finder keyboard failure and is retained locally for comparison. For installation, use the `0.4.0-build6-reviewed` directory in the table. Packages remain local, and no Developer ID notarization or paid service was used.
 
+To reproduce the read-only mount, signature, architecture, bundle comparison and ejection checks for local Morph artifacts, run the following in the repository root. The script prints the verified test installation path and all three hashes.
+
+```sh
+candidate=build/candidates/0.4.0-build6-reviewed
+bash scripts/verify-install.sh "$candidate/Morph-0.4.0-build6-reviewed-macOS-dev.dmg" "$candidate/Morph-dev.zip"
+```
+
 ## Morph 0.2.0 installation check
 
 The development disk image installed and launched on an Apple Silicon Mac running macOS 26.6.1 (25G76) on November 22, 2026. The test copied the app into a fresh, private temporary Applications directory on the login desktop, ejected the disk image, then opened that exact copy. The test finished by quitting and removing the temporary installation and reopening the project’s Release app.
