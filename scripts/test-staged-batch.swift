@@ -113,10 +113,10 @@ struct BatchCheckError: LocalizedError {
         ps.standardOutput = pipe
         try ps.run()
         ps.waitUntilExit()
-        guard
-            String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: " ").contains(
-                "--morph-ephemeral-workflow")
-        else { throw BatchCheckError("Expected the isolated test installation.") }
+        let command = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        guard command.split(whereSeparator: \.isWhitespace).contains("--morph-ephemeral-workflow") else {
+            throw BatchCheckError("Expected the isolated test installation.")
+        }
         let expected = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/red-white-64x32.heic"))
         let inputs = (1...161).map { folder.appendingPathComponent("Batch-\($0).heic") }
         let outputs = inputs.map { $0.deletingPathExtension().appendingPathExtension("png") }

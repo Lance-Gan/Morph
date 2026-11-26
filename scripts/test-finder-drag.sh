@@ -37,10 +37,15 @@ case "${1:-build}" in
     export MORPH_DESKTOP_REQUIRE_FILM=1
     exec "$evidence/visible-desktop"
     ;;
-  keyboard|advanced)
+  keyboard|advanced|advanced-export)
     scripts/test-finder-drag.sh check-session
     service_build=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Service-Tools.XXXXXXXX")
-    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/FinderFixtureWindows.swift scripts/test-finder-service.swift -o "$service_build/check-service"
+    if [[ "$1" == advanced-export && "${MORPH_RECORD_INPLACE_EXPORT:-0}" == 1 ]]; then
+      export MORPH_SERVICE_RECORDER="$service_build/record-inspector"
+      export MORPH_EXPECTED_APP="${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}"
+      xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/record-finder-overlay.swift -o "$MORPH_SERVICE_RECORDER"
+    fi
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/FinderFixtureWindows.swift scripts/FinderInspectorExport.swift scripts/test-finder-service.swift -o "$service_build/check-service"
     exec "$service_build/check-service" "${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}" "$1"
     ;;
   check-session|run|desktop|context|dwell|cancel|multiwindow|edge)
@@ -233,5 +238,5 @@ case "${1:-build}" in
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
 esac

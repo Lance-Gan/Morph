@@ -77,13 +77,16 @@ final class Writer: NSObject, SCRecordingOutputDelegate, @unchecked Sendable {
             try await verifyPetals(in: URL(fileURLWithPath: args[2]))
             return
         }
-        guard args.count >= 4, args[1].hasPrefix("Morph Ring QA ") else { throw CocoaError(.fileReadInvalidFileName) }
+        guard args.count >= 4 else { throw CocoaError(.fileReadInvalidFileName) }
         let title = args[1], destination = URL(fileURLWithPath: args[2])
         let flags = args.dropFirst(4)
         let requireFilm = flags.contains("--require-film")
+        let inspectorExport = flags.contains("--service-inspector")
+        guard inspectorExport || title.hasPrefix("Morph Ring QA ") else { throw CocoaError(.fileReadInvalidFileName) }
         var testedPID: pid_t?
-        if requireFilm {
-            guard title.range(of: "^Morph Ring QA [0-9A-F]{8}$", options: .regularExpression) != nil,
+        if requireFilm || inspectorExport {
+            let titlePattern = inspectorExport ? "^Morph Keys QA [0-9A-F]{8}$" : "^Morph Ring QA [0-9A-F]{8}$"
+            guard title.range(of: titlePattern, options: .regularExpression) != nil,
                   let path = ProcessInfo.processInfo.environment["MORPH_EXPECTED_APP"] else { throw CocoaError(.fileReadInvalidFileName) }
             let expected = URL(fileURLWithPath: path).resolvingSymlinksInPath()
             let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.morph.local")
@@ -105,6 +108,20 @@ final class Writer: NSObject, SCRecordingOutputDelegate, @unchecked Sendable {
         let frame = finder.frame.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
         // Capture only the QA Finder content and this overlay. Exclude sidebar, status bar and other windows.
         var crop = CGRect(x: frame.minX + 132, y: frame.minY + 51, width: min(720,frame.width - 140), height: min(425,frame.height - 88))
+        if inspectorExport {
+            let coordinates = flags.dropFirst().compactMap(Double.init)
+            guard coordinates.count == 4 else { throw CocoaError(.fileReadInvalidFileName) }
+            let content = CGRect(x: coordinates[0], y: coordinates[1], width: coordinates[2], height: coordinates[3])
+            guard finder.frame.contains(content), content.width > 40, content.height > 40 else { throw CocoaError(.fileReadInvalidFileName) }
+            let pane = content.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
+            let width = min(700, pane.width, display.frame.width - pane.minX)
+            let height = min(660, display.frame.height)
+            guard width >= 480, height >= 590 else { throw CocoaError(.featureUnsupported) }
+            // The viewport starts inside the verified file pane, so the Finder
+            // sidebar stays outside the recording even when the inspector opens.
+            crop = CGRect(x: pane.minX, y: min(max(pane.midY - height / 2, 0), display.frame.height - height),
+                          width: width, height: height).integral
+        }
         if args.dropFirst(4).contains("--include-pointer"), let point = CGEvent(source: nil)?.location {
             let pointer = CGRect(x: point.x - display.frame.minX - 195, y: point.y - display.frame.minY - 170, width: 390, height: 340)
             crop = crop.union(pointer).intersection(CGRect(origin: .zero, size: display.frame.size)).integral
@@ -128,19 +145,22 @@ final class Writer: NSObject, SCRecordingOutputDelegate, @unchecked Sendable {
         var overlays: [CGWindowID] = []
         let end = ContinuousClock.now + .seconds(Int(args[3]) ?? 75)
         var observedRing = false
+        var observedInspector = false
         while ContinuousClock.now < end && !FileManager.default.fileExists(atPath: destination.appendingPathExtension("stop").path) {
             try await Task.sleep(for: .milliseconds(150))
             guard unlocked() else { throw CocoaError(.userCancelled) }
             let current = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
             guard let sameWindow = current.windows.first(where: { $0.windowID == finder.windowID && $0.title == title }) else { break }
             let matching = current.windows.filter { window in
-                window.owningApplication?.bundleIdentifier == "app.morph.local" && window.title == "Morph File Actions"
+                window.owningApplication?.bundleIdentifier == "app.morph.local" &&
+                    (window.title == "Morph File Actions" || (inspectorExport && window.title == "Morph File Options"))
                     && (testedPID == nil || window.owningApplication?.processID == testedPID)
             }
             if matching.map(\.windowID) != overlays {
                 overlays = matching.map(\.windowID)
                 try await stream.updateContentFilter(SCContentFilter(display: display, including: [sameWindow] + matching))
-                observedRing = observedRing || !matching.isEmpty
+                observedRing = observedRing || matching.contains(where: { $0.title == "Morph File Actions" })
+                observedInspector = observedInspector || matching.contains(where: { $0.title == "Morph File Options" })
                 print("Overlay count", overlays.count)
             }
         }
@@ -150,6 +170,7 @@ final class Writer: NSObject, SCRecordingOutputDelegate, @unchecked Sendable {
             guard observedRing else { throw CocoaError(.fileReadCorruptFile) }
             try await verifyPetals(in: destination)
         }
+        if inspectorExport && (!observedRing || !observedInspector) { throw CocoaError(.fileReadCorruptFile) }
         print("Capture ended", destination.lastPathComponent)
     }
 }

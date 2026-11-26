@@ -168,7 +168,7 @@ import Vision
             print("SKIPPED: unlocked desktop and existing UI control access required."); exit(77)
         }
         let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.morph.local")
-        guard CommandLine.arguments.count == 3, ["keyboard", "advanced"].contains(CommandLine.arguments[2]),
+        guard CommandLine.arguments.count == 3, ["keyboard", "advanced", "advanced-export"].contains(CommandLine.arguments[2]),
               apps.count == 1, let app = apps.first,
               app.bundleURL?.resolvingSymlinksInPath().path == URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath().path,
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
@@ -180,8 +180,12 @@ import Vision
         ps.standardOutput = out
         try ps.run(); ps.waitUntilExit()
         let command = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        guard command.split(separator: " ").contains("--morph-ephemeral-workflow"), !ring(app.processIdentifier) else {
+        guard command.split(whereSeparator: \.isWhitespace).contains("--morph-ephemeral-workflow"), !ring(app.processIdentifier) else {
             throw Failure("Expected an idle isolated test instance.")
+        }
+        let exportInPlace = CommandLine.arguments[2] == "advanced-export"
+        guard !exportInPlace || (!workbenchVisible(app.processIdentifier) && !inspectorVisible(app.processIdentifier)) else {
+            throw Failure("The in-place export requires a hidden workbench and inspector before the test.")
         }
         let id = UUID().uuidString.prefix(8)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Morph Keys QA " + id)
@@ -207,6 +211,18 @@ import Vision
             return attribute(element, kAXTitleAttribute) as? String == folder.lastPathComponent &&
                 containsSelection(element, name: source.lastPathComponent)
         }) else { throw Failure("Generated Finder selection was not confirmed. No shortcut issued.") }
+        let evidence = FileManager.default.temporaryDirectory.appendingPathComponent("Morph-Service-Capture." + id)
+        if exportInPlace { try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: false) }
+        let originalPointer = CGEvent(source: nil)?.location
+        defer { if exportInPlace, let originalPointer, unlocked(), finder.isActive { CGWarpMouseCursorPosition(originalPointer) } }
+        let recording = exportInPlace ? try startInspectorRecording(finder: axFinder, source: source, evidence: evidence) : nil
+        defer {
+            if let recording, recording.process.isRunning {
+                try? Data().write(to: recording.movie.appendingPathExtension("stop"))
+                recording.process.waitUntilExit()
+            }
+        }
+        if recording != nil { try await Task.sleep(for: .milliseconds(1100)) }
         try key(try keyCode(for: "m"), flags: [.maskShift, .maskCommand])
         guard wait(5, for: { ring(app.processIdentifier) && finder.isActive }) else { throw Failure("The installed Finder Service ring did not appear.") }
         var completed = false
@@ -220,8 +236,9 @@ import Vision
                 print("Failed test surface dismissed=\(hidden)")
             }
         }
-        let advanced = CommandLine.arguments[2] == "advanced"
+        let advanced = CommandLine.arguments[2] != "keyboard"
         let shortcut = try await displayedShortcut(pid: app.processIdentifier, advanced: advanced)
+        if recording != nil { try await Task.sleep(for: .milliseconds(1300)) }
         guard finder.isActive, ring(app.processIdentifier) else { throw Failure("Finder or the tested ring changed before selection.") }
         // Chinese input sources can publish U+FF0C for the physical comma.
         // Exercise that native layout unchanged when it offers no ASCII comma.
@@ -232,6 +249,17 @@ import Vision
         if advanced {
             guard wait(4, for: { inspectorVisible(app.processIdentifier) && finder.isActive }) else {
                 throw Failure("The in-place inspector did not open with Finder in front.")
+            }
+            if exportInPlace {
+                try await exportFromInspector(app: app, source: source, original: bytes, evidence: evidence, recording: recording != nil)
+                if let recording {
+                    try await Task.sleep(for: .milliseconds(1600))
+                    try Data().write(to: recording.movie.appendingPathExtension("stop"))
+                    recording.process.waitUntilExit()
+                    guard recording.process.terminationStatus == 0 else { throw Failure("The in-place recording did not complete.") }
+                }
+                completed = true
+                return
             }
             try key(53) // Escape
             guard wait(3, for: { !inspectorVisible(app.processIdentifier) && finder.isActive }),
