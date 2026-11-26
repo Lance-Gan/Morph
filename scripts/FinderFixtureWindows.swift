@@ -1,0 +1,255 @@
+// Operator-side cleanup for a single Finder QA invocation. Uses existing accessibility access.
+import AppKit
+import ApplicationServices
+
+private struct FileIdentity: Equatable {
+    let device: dev_t
+    let inode: ino_t
+
+    init?(_ url: URL, kind: mode_t) {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == kind,
+              info.st_uid == getuid() else { return nil }
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    func matchesBytes(at url: URL, expected: Data) -> Bool {
+        let descriptor = open(url.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK)
+        guard descriptor >= 0 else { return false }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? file.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_dev == device, info.st_ino == inode,
+              info.st_mode & S_IFMT == S_IFREG, info.st_size == expected.count else { return false }
+        return (try? file.read(upToCount: expected.count + 1)) == expected
+    }
+}
+
+struct FinderFixtureFile {
+    let source: URL
+    let folder: URL
+    private let fileIdentity: FileIdentity
+    private let folderIdentity: FileIdentity
+    private let expected: Data
+
+    init?(_ input: URL, expected: Data) {
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        let folder = input.deletingLastPathComponent().standardizedFileURL
+        let folderName = folder.lastPathComponent
+        let token = String(folderName.suffix(8))
+        guard token.range(of: "^[A-F0-9]{8}$", options: .regularExpression) != nil else { return nil }
+        let parent = folder.deletingLastPathComponent()
+        if folderName == "Morph Keys QA " + token {
+            guard parent.resolvingSymlinksInPath().path == temporary.path,
+                  input.lastPathComponent == "Morph keys " + token + ".heic" else { return nil }
+        } else {
+            guard ["Morph Ring QA " + token, "Morph Peer QA " + token].contains(folderName),
+                  input.lastPathComponent == "Morph test " + token + ".heic",
+                  parent.lastPathComponent.range(of: "^Morph-Finder-QA\\.[A-Za-z0-9]{8}$", options: .regularExpression) != nil,
+                  parent.deletingLastPathComponent().resolvingSymlinksInPath().path == temporary.path,
+                  FileIdentity(parent, kind: S_IFDIR) != nil else { return nil }
+        }
+        guard let fileIdentity = FileIdentity(input, kind: S_IFREG),
+              let folderIdentity = FileIdentity(folder, kind: S_IFDIR),
+              fileIdentity.matchesBytes(at: input, expected: expected) else { return nil }
+        self.source = input.resolvingSymlinksInPath()
+        self.folder = folder.resolvingSymlinksInPath()
+        self.expected = expected
+        self.fileIdentity = fileIdentity
+        self.folderIdentity = folderIdentity
+    }
+
+    var isIntact: Bool {
+        FileIdentity(folder, kind: S_IFDIR) == folderIdentity && fileIdentity.matchesBytes(at: source, expected: expected)
+    }
+}
+
+private final class CreatedFinderWindows {
+    // The AX observer source is attached only to the main run loop.
+    var windows = Set<AXUIElement>()
+}
+
+@MainActor final class FinderFixtureWindows {
+    private let finder: NSRunningApplication
+    private let application: AXUIElement
+    private let originalWindows: Set<AXUIElement>
+    private let created: CreatedFinderWindows
+    private let observer: AXObserver
+    private let previous: NSRunningApplication?
+    private let fixtures: [FinderFixtureFile]
+
+    init?(_ sources: [URL], expected: Data) {
+        let fixtures = sources.compactMap { FinderFixtureFile($0, expected: expected) }
+        guard !fixtures.isEmpty, fixtures.count == sources.count, AXIsProcessTrusted(), Self.unlocked,
+              let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else { return nil }
+        let application = AXUIElementCreateApplication(finder.processIdentifier)
+        AXUIElementSetMessagingTimeout(application, 1)
+        // Store only Finder's opaque window handles. Never inspect a preexisting window's contents.
+        guard let windows = Self.get(application, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
+        let created = CreatedFinderWindows()
+        var newObserver: AXObserver?
+        guard AXObserverCreate(finder.processIdentifier, { _, window, _, pointer in
+            guard let pointer else { return }
+            Unmanaged<CreatedFinderWindows>.fromOpaque(pointer).takeUnretainedValue().windows.insert(window)
+        }, &newObserver) == .success, let observer = newObserver,
+              AXObserverAddNotification(observer, application, kAXWindowCreatedNotification as CFString,
+                                        Unmanaged.passUnretained(created).toOpaque()) == .success else { return nil }
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        self.finder = finder
+        self.application = application
+        self.originalWindows = Set(windows)
+        self.created = created
+        self.observer = observer
+        self.previous = NSWorkspace.shared.frontmostApplication
+        self.fixtures = fixtures
+    }
+
+    isolated deinit {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+        AXObserverRemoveNotification(observer, application, kAXWindowCreatedNotification as CFString)
+    }
+
+    private static var unlocked: Bool {
+        let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+        return session?[kCGSessionOnConsoleKey as String] as? Bool == true && session?["CGSSessionScreenIsLocked"] as? Bool != true
+    }
+
+    private static func get(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
+    }
+
+    private static func element(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    private static func fileURL(_ value: CFTypeRef?) -> URL? {
+        let url = value as? URL ?? (value as? String).flatMap(URL.init(string:))
+        guard let url, url.isFileURL else { return nil }
+        return ((url as NSURL).filePathURL ?? url).standardizedFileURL.resolvingSymlinksInPath()
+    }
+
+    private func focusedWindow() -> AXUIElement? {
+        guard Self.unlocked, finder.isActive, !finder.isHidden, !finder.isTerminated,
+              let window = Self.element(Self.get(application, kAXFocusedWindowAttribute)),
+              created.windows.contains(window), !originalWindows.contains(window),
+              Self.get(window, kAXSubroleAttribute) as? String == "AXStandardWindow",
+              Self.get(window, kAXMinimizedAttribute) as? Bool == false else { return nil }
+        return window
+    }
+
+    private func displays(_ fixture: FinderFixtureFile, in window: AXUIElement) -> Bool {
+        if Self.fileURL(Self.get(window, kAXDocumentAttribute))?.path == fixture.folder.path { return true }
+        var pending = [window], visited = Set<AXUIElement>()
+        while let item = pending.popLast(), visited.count < 350 {
+            guard visited.insert(item).inserted else { continue }
+            let role = Self.get(item, kAXRoleAttribute) as? String
+            if role == "AXImage", Self.get(item, "AXFilename") as? String == fixture.source.lastPathComponent,
+               Self.fileURL(Self.get(item, kAXURLAttribute))?.path == fixture.source.path { return true }
+            if ["AXOutline", "AXToolbar", "AXMenu", "AXTabGroup"].contains(role) ||
+                Self.get(item, kAXIdentifierAttribute) as? String == "Sidebar" { continue }
+            pending += Self.get(item, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }
+        return false
+    }
+
+    // Finder omits AXTabGroup entirely when a window has a single hidden tab.
+    // Read the focused fixture window's native commands without invoking any of them.
+    private func hiddenSingleTab(_ window: AXUIElement) -> Bool {
+        guard let bar = Self.element(Self.get(application, kAXMenuBarAttribute)) else { return false }
+        func commands(_ title: String, _ names: Set<String>) -> [String: (enabled: Bool, key: String)] {
+            guard focusedWindow() == window,
+                  let menus = Self.get(bar, kAXChildrenAttribute) as? [AXUIElement],
+                  let item = menus.first(where: { Self.get($0, kAXTitleAttribute) as? String == title }),
+                  AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else { return [:] }
+            Thread.sleep(forTimeInterval: 0.06)
+            let submenu = (Self.get(item, kAXChildrenAttribute) as? [AXUIElement])?.first
+            defer { _ = AXUIElementPerformAction(submenu ?? item, kAXCancelAction as CFString) }
+            guard let menu = submenu else { return [:] }
+            var result: [String: (Bool, String)] = [:]
+            for item in Self.get(menu, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+                guard let name = Self.get(item, kAXTitleAttribute) as? String, names.contains(name),
+                      let enabled = Self.get(item, kAXEnabledAttribute) as? Bool else { continue }
+                guard result[name] == nil else { return [:] }
+                result[name] = (enabled, (Self.get(item, kAXMenuItemCmdCharAttribute) as? String ?? "").lowercased())
+            }
+            return result
+        }
+        guard commands("View", ["Show Tab Bar"])["Show Tab Bar"]?.enabled == true else { return false }
+        let tabCommands: Set<String> = ["Show Previous Tab", "Show Next Tab", "Move Tab to New Window"]
+        let tabs = commands("Window", tabCommands)
+        guard tabCommands.allSatisfy({ tabs[$0]?.enabled == false }) else { return false }
+        let file = commands("File", ["Close Window", "Close Tab"])
+        return file["Close Window"]?.enabled == true && file["Close Window"]?.key == "w" && file["Close Tab"]?.enabled != true
+    }
+
+    private func singleTab(_ window: AXUIElement) -> Bool {
+        var pending = [window], visited = Set<AXUIElement>()
+        var tabGroups = 0
+        while let item = pending.popLast() {
+            guard visited.count < 200 else { return false }
+            guard visited.insert(item).inserted else { continue }
+            guard let role = Self.get(item, kAXRoleAttribute) as? String else { return false }
+            if ["AXSheet", "AXDialog", "AXDrawer"].contains(role) { return false }
+            if role == "AXTabGroup" {
+                guard let tabs = Self.get(item, kAXTabsAttribute) as? [AXUIElement], tabs.count == 1 else { return false }
+                tabGroups += 1
+                continue
+            }
+            if Self.get(item, kAXSubroleAttribute) as? String == "AXTabButton" { return false }
+            if ["AXScrollArea", "AXOutline", "AXTable", "AXList", "AXButton", "AXImage", "AXToolbar", "AXStaticText"].contains(role) { continue }
+            var raw: CFTypeRef?
+            let result = AXUIElementCopyAttributeValue(item, kAXChildrenAttribute as CFString, &raw)
+            if result == .noValue || result == .attributeUnsupported { continue }
+            guard result == .success, let children = raw as? [AXUIElement] else { return false }
+            pending += children
+        }
+        return tabGroups == 1 || (tabGroups == 0 && hiddenSingleTab(window))
+    }
+
+    func finish() {
+        var closed = 0
+        for _ in fixtures {
+            guard let window = focusedWindow(), let title = Self.get(window, kAXTitleAttribute) as? String,
+                  let fixture = fixtures.first(where: { $0.folder.lastPathComponent == title }),
+                  fixture.isIntact, displays(fixture, in: window), singleTab(window),
+                  let button = Self.element(Self.get(window, kAXCloseButtonAttribute)),
+                  Self.get(button, kAXSubroleAttribute) as? String == "AXCloseButton",
+                  Self.get(button, kAXEnabledAttribute) as? Bool == true,
+                  focusedWindow() == window, fixture.isIntact, displays(fixture, in: window),
+                  AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else { break }
+            let end = Date().addingTimeInterval(0.6)
+            while Date() < end, (Self.get(application, kAXWindowsAttribute) as? [AXUIElement])?.contains(window) == true {
+                Thread.sleep(forTimeInterval: 0.03)
+            }
+            guard (Self.get(application, kAXWindowsAttribute) as? [AXUIElement])?.contains(window) == false else { break }
+            closed += 1
+        }
+        if Self.unlocked, finder.isActive, let previous, previous != finder, !previous.isHidden, !previous.isTerminated {
+            _ = previous.activate(options: [])
+        }
+        print("MORPH_FIXTURE_WINDOWS closed=\(closed) expected=\(fixtures.count)")
+    }
+}
+
+#if MORPH_FINDER_DRAG_OPERATOR
+@main enum FixtureDragOperator {
+    @MainActor static func main() throws {
+        let args = Array(CommandLine.arguments.dropFirst())
+        guard let split = args.firstIndex(of: "--"), (1...2).contains(split) else { exit(2) }
+        let sources = args[..<split].map { URL(fileURLWithPath: $0) }
+        let original = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/red-white-64x32.heic"))
+        let cleanup = FinderFixtureWindows(sources, expected: original)
+        let child = Process()
+        child.executableURL = URL(fileURLWithPath: "/usr/bin/xcodebuild")
+        child.arguments = Array(args.dropFirst(split + 1))
+        try child.run()
+        while child.isRunning { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        child.waitUntilExit()
+        cleanup?.finish()
+        exit(child.terminationStatus)
+    }
+}
+#endif

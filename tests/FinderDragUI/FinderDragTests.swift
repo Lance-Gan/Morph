@@ -117,14 +117,6 @@ final class FinderDragTests: XCTestCase {
                     found = visibleMatch()
                 }
             }
-            let namesFile = fixture.evidence.appendingPathComponent("previous-fixture-windows.txt")
-            if found == nil, unlocked, let names = try? String(contentsOf: namesFile, encoding: .utf8),
-               let item = query.allElementsBoundByIndex.first(where: { $0.frame.width > 0 }) {
-                let point = item.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)).screenPoint
-                try await closeCoveringFixtures(at: point, finder: finder, pid: finderPID,
-                                                allowed: Set(names.split(separator: "\n").map(String.init)))
-                found = visibleMatch()
-            }
             for modifiers: XCUIElement.KeyModifierFlags in [.function, []] where found == nil {
                 try XCTSkipUnless(unlocked, "Desktop locked while checking the generated icon.")
                 finder.typeKey(.F11, modifierFlags: modifiers)
@@ -356,42 +348,6 @@ final class FinderDragTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(1800))
         }
         XCTAssertEqual(NSWorkspace.shared.frontmostApplication?.bundleIdentifier, "com.apple.finder")
-    }
-
-    /// Close only QA tabs/windows from previous recorded fixtures whose geometry covers this icon.
-    /// A private or unidentifiable title never matches the allowlist. Each close is preceded by
-    /// an exact front Finder-window geometry match, with the generated title still visible in AX.
-    @MainActor private func closeCoveringFixtures(at point: CGPoint, finder: XCUIApplication, pid: pid_t,
-                                                 allowed: Set<String>) async throws {
-        let known = allowed.filter { $0.range(of: #"^Morph (Ring|Peer) QA [0-9A-F]{8}$"#, options: .regularExpression) != nil }
-        guard !known.isEmpty, unlocked else { return }
-        let matches = finder.windows.matching(NSPredicate(format: "label IN %@ OR identifier IN %@ OR title IN %@",
-                                                           Array(known), Array(known), Array(known)))
-        var count = 0
-        while count < known.count, unlocked {
-            let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
-            guard let first = list.first(where: {
-                $0[kCGWindowOwnerPID as String] as? pid_t == pid && $0[kCGWindowLayer as String] as? Int == 0
-            }), let bounds = first[kCGWindowBounds as String] as? [String: Any],
-            let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.contains(point),
-            let number = first[kCGWindowNumber as String] as? Int,
-            let title = first[kCGWindowName as String] as? String, known.contains(title),
-            matches.allElementsBoundByIndex.contains(where: { element in
-                abs(element.frame.midX - rect.midX) < 1 && abs(element.frame.midY - rect.midY) < 1 &&
-                    abs(element.frame.width - rect.width) < 2 && abs(element.frame.height - rect.height) < 2
-            }) else { break }
-            finder.activate()
-            let check = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
-            guard check.first(where: { $0[kCGWindowOwnerPID as String] as? pid_t == pid &&
-                                       $0[kCGWindowLayer as String] as? Int == 0 })?[kCGWindowNumber as String] as? Int == number,
-                  unlocked else { break }
-            finder.typeKey("w", modifierFlags: .command)
-            try await Task.sleep(for: .milliseconds(180))
-            let after = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
-            if after.contains(where: { $0[kCGWindowNumber as String] as? Int == number }) { break }
-            count += 1
-        }
-        print("MORPH_DESKTOP_CLEANUP closedGeneratedWindows=\(count)")
     }
 
     /// A candidate must be the foreground Finder window, present in both WindowServer

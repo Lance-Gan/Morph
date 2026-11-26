@@ -191,7 +191,13 @@ import Vision
         let bytes = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/red-white-64x32.heic"))
         try bytes.write(to: source, options: .withoutOverwriting)
         let previous = NSWorkspace.shared.frontmostApplication
-        defer { if unlocked(), let previous, !previous.isTerminated { _ = previous.activate(options: []) } }
+        let cleanup = FinderFixtureWindows([source], expected: bytes)
+        defer {
+            cleanup?.finish()
+            if unlocked(), let previous, !previous.isHidden, !previous.isTerminated,
+               let front = NSWorkspace.shared.frontmostApplication, front != previous,
+               front == finder || front == app { _ = previous.activate(options: []) }
+        }
         NSWorkspace.shared.activateFileViewerSelecting([source])
         let axFinder = AXUIElementCreateApplication(finder.processIdentifier)
         guard wait(8, for: {

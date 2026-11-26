@@ -1,5 +1,9 @@
 # Morph 0.4 performance, output safety and recovery
 
+## Build 7 native window timing
+
+On the M4, twelve JPEG activations in the Release test window took a median of 9.2 ms from a warm selection to an actionable ring. The first and slowest took 53.7 ms. A separate display-link measurement recorded 409 intervals, with a median of 8.33 ms, p95 of 12.50 ms and maximum of 30.32 ms. These numbers cover the native test window on one display. The real Finder recordings have different starting points and include the physical drag and the test driver's motion. [Release tests](TESTING.md) · [Installed Finder footage](V04_VISUAL_QA.md)
+
 ## Build 6 repeat check
 
 The frozen build 6 archive repeated the real two-process recovery fixture. The first child intentionally exited 73 immediately after publishing a PNG. After reopening the saved queue, the second child retained that verified output and finished the two remaining pages. Independently decoding all three files confirmed page order 3, 1, 2, with the original PDF SHA-256 and the first output unchanged. The runner exited 0. Local log `build/evidence/v04/build6-reviewed/interrupted-media-recovery.log`. Run `scripts/test-media-recovery.sh` to reproduce with generated data.

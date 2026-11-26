@@ -40,7 +40,7 @@ case "${1:-build}" in
   keyboard|advanced)
     scripts/test-finder-drag.sh check-session
     service_build=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Service-Tools.XXXXXXXX")
-    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/test-finder-service.swift -o "$service_build/check-service"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/FinderFixtureWindows.swift scripts/test-finder-service.swift -o "$service_build/check-service"
     exec "$service_build/check-service" "${MORPH_EXPECTED_APP:-$PWD/build/Morph.app}" "$1"
     ;;
   check-session|run|desktop|context|dwell|cancel|multiwindow|edge)
@@ -60,9 +60,6 @@ case "${1:-build}" in
     staged=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Finder-QA.XXXXXXXX")
     if [[ "$mode" == desktop && -d "${MORPH_DESKTOP_HARNESS_DIR:-}" ]]; then
       echo "$staged" > "$MORPH_DESKTOP_HARNESS_DIR/staging"
-      # Only exact folder names from the 0.4 project's own prior fixture runs may be closed.
-      { rg --no-heading --no-filename -o 'MORPH_QA_READY [A-F0-9]{8}' "$evidence" "$PWD/build/evidence/v04/ring" -g '*.log' -g '*.txt' || true; } |
-        awk '{print "Morph Ring QA " $2; print "Morph Peer QA " $2}' | sort -u > "$staged/previous-fixture-windows.txt"
     fi
     cp tests/fixtures/red-white-64x32.heic "$staged/"
     id=$(uuidgen | cut -c1-8)
@@ -123,7 +120,15 @@ case "${1:-build}" in
     fi
     # The UI runner only reads the fixtures. The operator process owns evidence and recording.
     log="$staged/xcodebuild.log"
-    xcodebuild "${args[@]}" -collect-test-diagnostics never "-only-testing:FinderDragUI/FinderDragTests/$test_name" test-without-building > "$log" 2>&1 &
+    driver=(/usr/bin/xcodebuild)
+    if [[ "$mode" != desktop ]]; then
+      xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors -D MORPH_FINDER_DRAG_OPERATOR \
+        scripts/FinderFixtureWindows.swift -o "$staged/finder-fixture-operator"
+      driver=("$staged/finder-fixture-operator" "$source_dir/Morph test $id.heic")
+      if [[ "$mode" == multiwindow ]]; then driver+=("$staged/Morph Peer QA $id/Morph test $id.heic"); fi
+      driver+=(--)
+    fi
+    "${driver[@]}" "${args[@]}" -collect-test-diagnostics never "-only-testing:FinderDragUI/FinderDragTests/$test_name" test-without-building > "$log" 2>&1 &
     test_pid=$!
     recorder_pid=''
     film_delivered=0
