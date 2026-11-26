@@ -1,6 +1,12 @@
 # Morph 0.4 visual and interaction checks
 
-The installed Finder frames and films on this page are build 4 evidence. The new build 5 executable changes inspector validation, slide editing and the eligible ring actions. Its independent release package is identified in the install record. All seven installed recording scenarios must be exercised against that executable to claim final-build coverage. [Installer identities](INSTALL_QA.md) · [Current status](STATUS.md)
+## Installed build 5
+
+The M4 Mac ran the app copied from the build 5 DMG after ejection. A real Finder Shift-drag changed a generated HEIC into a 64 × 32 PNG. The output decoded, the original bytes matched, and Finder retained focus. The complete 11.425-second test and the 6.77-second filtered movie have different start and end points. The expanded detail clip uses the timing of the same conversion.
+
+[Finder Shift-drag](evidence/v04/build5/finder/A-shift-drag.mp4) · [Check and receipt](evidence/v04/build5/finder/D-receipt-detail.mp4) · [Hover over PNG](evidence/v04/build5/finder/finder-hover.png) · [Saved output](evidence/v04/build5/finder/finder-saved.png)
+
+The earlier comparisons and recordings below document their own builds. [Installer identities](INSTALL_QA.md) · [Current status](STATUS.md)
 
 The comparison was run on an Apple Silicon Mac with one 1512 × 982 pt Retina display under macOS 26.6.1. Candidate images below use an actual NSPanel, SwiftUI glass and WindowServer capture. Patterned, white and dark canvases in the material tests are generated backdrops. Finder movies show a real file selection and a native drag. The five user diagrams supplied the action concept and feedback sequence. [Candidate findings](V04_VISUAL_RESEARCH.md)
 

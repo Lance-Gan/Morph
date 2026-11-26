@@ -93,4 +93,4 @@ On November 26 the archive of `c3e4a1b3d056e19242396125c2f78d2242267f95` produce
 | `build/candidates/0.4.0-build5/Morph-dev.zip` | `2c036d1d2d38423e05c12e4e46887c5bbd36f23006a39c9667c0b6d0d60f07aa` |
 | Independently installed executable | `ce31cf020dcceee87a8a6a0d3348a29e4826c04424ea162bf3b480a9581b2711` |
 
-The sibling `Morph.app` in the candidate directory links to the installed copy. Its path and install log are under `build/evidence/v04/build5/`. The build 4 artifact remains available at its earlier path so that its five existing films can still be reproduced against the same bits. Launch and GUI acceptance of build 5 require an unlocked session.
+The sibling `Morph.app` in the candidate directory links to the installed copy. Its path and install log are under `build/evidence/v04/build5/`. The build 4 artifact remains available at its earlier path so that its five existing films can still be reproduced against the same bits. After the console unlocked, the ejected installation launched in isolated QA mode. Finder Shift-drag produced a new decoded PNG beside the generated original. [Installed Finder films](V04_VISUAL_QA.md)
