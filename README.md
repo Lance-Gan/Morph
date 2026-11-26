@@ -10,7 +10,7 @@ Morph converts local files from a ring beside the pointer. It runs in the menu b
 
 After Morph has verified and saved the output, the check draws and the receipt expands with the output name. Click its **…** menu to preview, reveal or copy the saved files. A single output also offers **Open**. Moving the pointer over the receipt keeps it visible. [Watch a Finder conversion](docs/evidence/v04/finder/A-shift-drag.mp4)
 
-**Use the keyboard.** Select a file in Finder, leave the pointer near it and press **⇧⌘M** (Shift–Command–M). You can also choose **Finder → Services → Show Morph Ring**. Click a format, press its displayed number, or use the arrow keys and Return. Esc dismisses the ring. If the shortcut is unavailable, check the assignment shown in Finder's Services menu.
+**Use the keyboard.** Select a file in Finder, leave the pointer near it and press **⇧⌘M** (Shift–Command–M). You can also choose **Finder → Services → Show Morph Ring**. Click a format, press its displayed number, or use the arrow keys and Return. Esc dismisses the ring. In **Formats**, type a preset name such as `Client` or an extension such as `jpg`. If the shortcut is unavailable, check the assignment shown in Finder's Services menu.
 
 **Optional Finder shortcut.** With Morph running and Finder in front, **⌃⌘M** (Control–Command–M) asks Finder for its selection. macOS may ask for **Automation → Morph → Finder** permission. If you prefer to leave that permission off, use Shift-drag or **Show Morph Ring**. Dragging uses the files supplied by the source app, and Services receives the files Finder passes directly. Both routes work independently of the optional permission. [Finder shortcuts and troubleshooting](docs/FINDER_SHORTCUT.md)
 
