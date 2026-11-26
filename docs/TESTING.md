@@ -6,6 +6,23 @@ Two independent source archives of `d8df0de` matched across every file under Sou
 
 The separately installed, ejected build again passed Finder **Shift–Command–M → 2** on two different generated HEICs in the same process. Both 64 × 32 PNGs decoded, their source bytes matched and Finder retained foreground. Full-width comma opened the in-place inspector and Escape returned to the same Finder window. The successful operator logs are `service-{first,repeat,advanced-repeat}.log` under `build/evidence/v04/build7-reviewed/`. An earlier operator preflight detected a previous receipt and stopped before creating a fixture or sending input. [How the panel keeps Finder in front](GESTURE_RESEARCH.md)
 
+### Intel conversion core running under Rosetta
+
+On the M4 Mac with the already installed Apple Rosetta runtime, a fresh archive of product commit `d8df0de` built an x86_64-only Release XCTest bundle in 30.78 s. The translated process reported `sysctl.proc_translated = 1`. Running the four conversion suites with the Intel XCTest runner passed 31 individually matched cases (10 document, 12 conversion, 2 encoded preview and 7 media), with zero failures or skips. Tests exercised actual local encoders, PDF and presentation export, OCR, image decode and output naming. The executable architecture and system version belong to this translated run on Apple Silicon. Physical Intel and macOS 14 runtime acceptance remain open.
+
+From a clean product checkout, set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer` and run:
+
+```sh
+xcrun swift build -c release --arch x86_64 --build-tests -Xswiftc -enable-testing -Xswiftc -warnings-as-errors
+bundle=.build/x86_64-apple-macosx/release/MorphWorkspacePackageTests.xctest
+lipo -archs "$bundle/Contents/MacOS/MorphWorkspacePackageTests"
+for suite in ContentTests ConversionTests MediaPreviewPixelTests MediaTests; do
+    arch -x86_64 "$DEVELOPER_DIR/usr/bin/xctest" -XCTest "ConversionCoreTests.$suite" "$bundle" || exit 1
+done
+```
+
+The build and four XCTest logs are in `build/evidence/v04/build7-reviewed/rosetta-*.log`.
+
 ### Installed Finder and inspector workflow
 
 The reviewed installation completed Finder Shift-drag, unmodified drag-and-dwell and center cancellation in separate generated folders. The two conversions preserved the source and produced independently decoded 64 × 32 PNGs. A separate 6000 × 4000 conversion produced a verified PNG and showed the initial dot, descending and rising strokes, complete check and expansion into the saved receipt. The installed inspector exported a 640 × 382 JPEG and a five-slide PowerPoint with an edited title. The physical Desktop run reached the ring on build 5 and encountered the system Desktop Folder access decision. Its output remains unverified. [Finder recordings](V04_VISUAL_QA.md) · [Inspector recordings](V04_ADVANCED_QA.md) · [Desktop limitation](BLOCKERS.md)
