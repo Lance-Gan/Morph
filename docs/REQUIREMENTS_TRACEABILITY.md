@@ -1,6 +1,6 @@
 # Morph 0.4 requirement traceability
 
-Source numbers reference the two complete briefs in [the master spec](../V04_MASTER_SPEC.md). Each task links its acceptance scope. Existing 0.3 results are historical. The current candidate is build 5. Installed Finder/inspector film observations and references below to the final Finder run refer to build 4 unless the row explicitly says build 5. The build 5 archive passed 72 of 81 distinct cases. Nine window cases and seven installed films await an unlocked session.
+Source numbers reference the two complete briefs in [the master spec](../V04_MASTER_SPEC.md). Each task links its acceptance scope. Existing 0.3 results are historical. The current candidate is build 5. Installed Finder/inspector film observations and references below to the final Finder run refer to build 4 unless the row explicitly says build 5. The build 5 archive passed all 81 distinct cases, including nine window cases in the unlocked session. The installed recording scenarios have separate acceptance evidence.
 
 | ID | Source / requirement | Priority | Stage | Acceptance | Status | Evidence, implementation and limits |
 |---|---|---|---|---|---|---|
