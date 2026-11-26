@@ -12,6 +12,18 @@ The ejected DMG installation ran on the M4 Mac with macOS 26.6.1. Each operator 
 
 Both converted PNGs reopened at 64 × 32 pixels, decoded to TIFF, and matched SHA-256 `9ba6b9c485a34dc9a19a1606a2f0a110da6f38ccfcb800c5b18b638568044922`. All three originals matched the repository fixture byte for byte. The first cancellation assertion expired while XCTest was still resolving the icon. Its independent video showed the panel appearing at 10.400 s and disappearing. The corrected observer now watches through the drag’s return and the rerun passed. [Ring](evidence/v04/build7/finder/finder-ring.png) · [Selected target](evidence/v04/build7/finder/finder-hover.png) · [Expanded receipt](evidence/v04/build7/finder/finder-saved.png)
 
+**Completion stroke.** For a slower, observable conversion the operator used a fresh build 7 process and a generated 6000 × 4000 HEIC. In Finder it invoked **Show Morph Ring**, read the displayed PNG shortcut and pressed **2**. ScreenCaptureKit recorded only this Morph process, with the filter active before the keypress. Its green dot first appears at 2.145 s in the source movie. The descending segment is visible at 2.187 s, the bend at 2.220 s, the ascending arm at 2.262 s and the finished check at 2.353 s. The caption begins expanding at 2.428 s. The downloadable detail preserves the timing of 104 captured frames. The sheet contains 12 selected source frames in reading order. For the small fixtures, A and C expose the completed check and expanding capsule, while their captures miss the earliest stroke. [Watch the stroke](evidence/v04/build7/finder/D-receipt-detail.mp4) · [Inspect the native frames](evidence/v04/build7/finder/receipt-frames.jpg)
+
+The generated `D5159C66` output decoded at 6000 × 4000, with PNG SHA-256 `a72a9ff68a7378b8f6ace5c0a7ab8ea25c0a520023d84110ef4a54de7c07960c`. The source bytes matched, and Finder retained focus. To reproduce this conversion, run the following from the repository, then use **Show Morph Ring** on the selected file and press the key shown on the PNG petal.
+
+```sh
+sample_dir=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Receipt.XXXXXXXX")
+sips -z 4000 6000 tests/fixtures/red-white-64x32.heic --out "$sample_dir/Morph sample.heic"
+open -R "$sample_dir/Morph sample.heic"
+```
+
+**Dark Finder.** A first trial confirmed that macOS had switched to Dark, but the ring did not appear and that trial produced no PNG. After a fresh start of the same installed app, Shift-dragging the generated fixture `FD96822C` opened all three petals on the real dark Finder canvas. PNG decoded at 64 × 32 with the same hash as A and C, and the original matched. The UI case took 54.232 s and the film lasts 15.400 s. The operator restored the previously selected **Light** setting, closed the Settings window opened for the test and restored the prior foreground app after both trials. [Dark ring](evidence/v04/build7/finder/finder-dark.png) · [Watch the dark Finder conversion](evidence/v04/build7/finder/dark-finder.mp4)
+
 ## Installed build 5
 
 The M4 Mac ran the app copied from the build 5 DMG after ejection. A real Finder Shift-drag changed a generated HEIC into a 64 × 32 PNG. The output decoded, the original bytes matched, and Finder retained focus. The complete 11.425-second test and the 6.77-second filtered movie have different start and end points. The expanded detail clip uses the timing of the same conversion.
