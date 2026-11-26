@@ -3,6 +3,7 @@ import ConversionCore
 import QuartzCore
 @preconcurrency import ScreenCaptureKit
 import SwiftUI
+import Vision
 import XCTest
 @testable import MorphApp
 
@@ -69,6 +70,28 @@ final class InPlaceLensTests: XCTestCase {
         XCTAssertEqual(state.filteredFormats, [.jpeg])
     }
 
+    func testPetalAccessibilityDescribesTheAvailableActionForFilesAndPresets() {
+        let state = InPlaceRingState()
+        for keyboard in [false, true] {
+            state.isKeyboard = keyboard
+            let hint = OutputFormat.jpeg.panelHint + (keyboard ? " Shortcut 2." : " Release here to convert.")
+            XCTAssertEqual(state.advancedHelp, keyboard ? "Conversion options (,)" : "Release here for conversion options.")
+            XCTAssertEqual(state.cancelHelp, keyboard ? "Press Escape to cancel." : "Release in the center to cancel.")
+            state.titles = [:]
+            let jpeg = state.petalAccessibility(for: .jpeg, at: 1, more: false)
+            XCTAssertEqual(jpeg.label, "Convert to JPEG")
+            XCTAssertEqual(jpeg.hint, hint)
+
+            state.titles = [.jpeg: "Client photos"]
+            let preset = state.petalAccessibility(for: .jpeg, at: 1, more: false)
+            XCTAssertEqual(preset.label, "Apply Client photos")
+            XCTAssertEqual(preset.hint, hint)
+            let more = state.petalAccessibility(for: .jpeg, at: 5, more: true)
+            XCTAssertEqual(more.label, "More formats")
+            XCTAssertEqual(more.hint, "Open the searchable format list.")
+        }
+    }
+
     func testCaptureInPlaceMaterialAndClearWindow() async throws {
         guard #available(macOS 14.4, *), let path = ProcessInfo.processInfo.environment["MORPH_INPLACE_CAPTURE_DIR"] else {
             throw XCTSkip("Set MORPH_INPLACE_CAPTURE_DIR on a Mac to render this process’s test window.")
@@ -95,12 +118,12 @@ final class InPlaceLensTests: XCTestCase {
         state.offersAdvanced = true
         state.formats = try PanelModel.commonTargets(for: [pdf])
         XCTAssertGreaterThanOrEqual(state.formats.count, 4)
-        func present(_ style: LensTestBackdrop?, dark: Bool, contrast: Bool = false) {
+        func present(_ style: LensTestBackdrop?, dark: Bool, contrast: Bool = false, reduceMotion: Bool? = nil) {
             let root = ZStack {
                 if let style { style }
-                if contrast {
-                    // Exercise the exact renderer selected by macOS accessibility settings.
-                    InPlaceRingContent(state: state, contrast: .init(solid: true, increased: true))
+                if contrast || reduceMotion != nil {
+                    InPlaceRingContent(state: state, contrast: .init(solid: contrast, increased: contrast),
+                                       reduceMotion: reduceMotion ?? NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
                 } else {
                     InPlaceRingView(state: state)
                 }
@@ -220,7 +243,86 @@ final class InPlaceLensTests: XCTestCase {
                              intervals[min(intervals.count - 1, intervals.count * 95 / 100)], intervals.last!))
             }
         }
+        try verifyFirstReducedMotionReceipts(outputs: [pdf, result], destination: destination)
+        state.compactReceipt = true
+        for (index, output) in [pdf, result].enumerated() {
+            state.session = UUID()
+            state.outputs = [output]
+            state.feedback = .success
+            state.message = "Saved " + output.lastPathComponent
+            let started = ProcessInfo.processInfo.systemUptime
+            present(.paper, dark: false, reduceMotion: true)
+            // WindowServer sampling is asynchronous. This is a native visual check, not frame-zero evidence.
+            let pixels = try await PanelRenderTests.captureWindow(number: panel.windowNumber, size: rect.size)
+            let elapsed = (ProcessInfo.processInfo.systemUptime - started) * 1000
+            let bitmap = NSBitmapImageRep(cgImage: pixels)
+            let name = "receipt-reduced-motion-native-\(index + 1).png"
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                .write(to: destination.appendingPathComponent(name))
+            let scale = CGFloat(pixels.width) / rect.width
+            let size = InPlaceRingLayout.receiptSize
+            let crop = CGRect(x: (CGFloat(pixels.width) - size.width * scale) / 2,
+                              y: (CGFloat(pixels.height) - size.height * scale) / 2,
+                              width: size.width * scale, height: size.height * scale)
+            try verifyVisibleReceipt(try XCTUnwrap(pixels.cropping(to: crop)), output: output, scale: scale)
+            print(String(format: "Controlled Reduce Motion native glass window sample %d: %.1f ms from presentation to return.", index + 1, elapsed))
+        }
     }
+
+    private func verifyFirstReducedMotionReceipts(outputs: [URL], destination: URL) throws {
+        let state = InPlaceRingState()
+        state.compactReceipt = true
+        let content = InPlaceRingContent(state: state, contrast: .init(solid: true), reduceMotion: true)
+            .padding(8).background(.white).environment(\.colorScheme, .light)
+        for (index, url) in outputs.enumerated() {
+            // A synchronous render inspects the very first success layout, without a run-loop turn.
+            state.session = UUID()
+            state.feedback = .progress
+            state.message = "Converting…"
+            XCTAssertNotNil(ImageRenderer(content: content).cgImage)
+            state.outputs = [url]
+            state.feedback = .success
+            state.message = "Saved " + url.lastPathComponent
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.cgImage)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            let name = "receipt-reduced-motion-solid-first-layout-\(index + 1).png"
+            try data.write(to: destination.appendingPathComponent(name))
+
+            try verifyVisibleReceipt(image, output: url, scale: renderer.scale)
+        }
+        print("Controlled Reduce Motion: two synchronous first layouts of the solid accessibility renderer; ImageRenderer validates the check and filename only.")
+    }
+
+    private func verifyVisibleReceipt(_ image: CGImage, output: URL, scale: CGFloat) throws {
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.usesLanguageCorrection = false
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        let lines = request.results?.compactMap { $0.topCandidates(1).first?.string } ?? []
+        func normalized(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        XCTAssertTrue(normalized(lines.joined()).contains(normalized("Saved " + output.lastPathComponent)),
+                      "The receipt must show the saved filename: \(lines)")
+
+        // The success check is the only green element on this neutral light fixture.
+        // Compare its overall span to the actual path without depending on exact colors or placement.
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        var ink = CGRect.null
+        for y in 0..<bitmap.pixelsHigh {
+            for x in 0..<bitmap.pixelsWide {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      color.alphaComponent > 0.5, color.greenComponent > color.redComponent + 0.12,
+                      color.greenComponent > color.blueComponent + 0.04 else { continue }
+                ink = ink.union(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        let fullCheck = ReceiptCheck().path(in: CGRect(x: 0, y: 0, width: 21, height: 21)).boundingRect
+        XCTAssertGreaterThanOrEqual(ink.width / scale, fullCheck.width * 0.9)
+        XCTAssertGreaterThanOrEqual(ink.height / scale, fullCheck.height * 0.9)
+    }
+
     @available(macOS 15, *)
     private nonisolated static func record(number: Int, size: CGSize, to url: URL,
                                            actions: @escaping @MainActor () async throws -> Void) async throws {

@@ -13,6 +13,45 @@ final class InPlaceOverlayTests: XCTestCase {
         XCTAssertTrue(ready())
     }
 
+    func testReceiptCopiesPublishedFileURLsAndPreservesClipboardIfOneWasMoved() async throws {
+        let screen = try XCTUnwrap(NSScreen.main)
+        _ = NSApplication.shared
+        let input = try PanelSample.create()
+        let folder = input.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let second = folder.appendingPathComponent("Second.png")
+        try FileManager.default.copyItem(at: input, to: second)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let model = PanelModel()
+        let overlay = InPlaceOverlay(model: model, filePasteboard: board)
+        defer { overlay.dismiss() }
+
+        for run in 1...2 {
+            overlay.show([input, second], at: CGPoint(x: screen.frame.midX, y: screen.frame.midY), trigger: .shortcut)
+            try await until { overlay.state.formats.contains(.jpeg) }
+            overlay.state.select(.jpeg)
+            try await until { overlay.state.compactReceipt && overlay.state.outputs.count == 2 }
+            let outputs = overlay.state.outputs
+            if run == 1 {
+                overlay.state.resultAction(.copy)
+                let copied = try XCTUnwrap(board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL])
+                XCTAssertEqual(copied.map(\.standardizedFileURL.path), outputs.map(\.standardizedFileURL.path))
+                for file in copied {
+                    let image = try XCTUnwrap(CGImageSourceCreateWithURL(file as CFURL, nil))
+                    XCTAssertNotNil(CGImageSourceCreateImageAtIndex(image, 0, nil))
+                }
+                XCTAssertNil(overlay.state.message)
+            } else {
+                try FileManager.default.moveItem(at: outputs[1], to: folder.appendingPathComponent("Moved.jpg"))
+                let previousGeneration = board.changeCount
+                overlay.state.resultAction(.copy)
+                XCTAssertEqual(board.changeCount, previousGeneration)
+                XCTAssertEqual(overlay.state.message, "The saved file is no longer at its original location.")
+            }
+        }
+    }
+
     func testIndependentPanelKeyboardExportAndSafeRepeatedTrigger() async throws {
         guard let screen = NSScreen.main else { throw XCTSkip("Requires a WindowServer session.") }
         _ = NSApplication.shared

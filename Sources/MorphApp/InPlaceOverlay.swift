@@ -72,13 +72,13 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
     private var subscriptions: Set<AnyCancellable> = []
     private var outsideMonitor: Any?
 
-    init(model: PanelModel) {
+    init(model: PanelModel, filePasteboard: NSPasteboard? = nil) {
         self.model = model
         super.init()
         state.select = { [weak self] in self?.choose($0) }
         state.cancel = { [weak self] in self?.dismiss() }
         state.advanced = { [weak self] in self?.openAdvanced() }
-        state.resultAction = { [weak self] in self?.performResultAction($0) }
+        state.resultAction = { [weak self] in self?.performResultAction($0, filePasteboard: filePasteboard) }
         state.receiptInteraction = { [weak self] held in
             guard let self, state.feedback == .success else { return }
             if held { expiry?.cancel() } else { scheduleDismiss(after: .seconds(6)) }
@@ -348,7 +348,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         }
     }
 
-    private func performResultAction(_ action: SavedFileAction) {
+    private func performResultAction(_ action: SavedFileAction, filePasteboard: NSPasteboard?) {
         let urls = state.outputs
         guard !urls.isEmpty else { return }
         guard urls.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) else {
@@ -364,8 +364,9 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
                 return
             }
         case .copy:
-            NSPasteboard.general.clearContents()
-            guard NSPasteboard.general.writeObjects(urls as [NSURL]) else {
+            let pasteboard = filePasteboard ?? .general
+            pasteboard.clearContents()
+            guard pasteboard.writeObjects(urls as [NSURL]) else {
                 notice("The saved file could not be copied.", at: anchor)
                 return
             }

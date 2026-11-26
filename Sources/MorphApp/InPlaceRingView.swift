@@ -164,13 +164,27 @@ private struct LensSurface<S: Shape>: ViewModifier {
     }
 }
 
+extension InPlaceRingState {
+    var advancedHelp: String { isKeyboard ? "Conversion options (,)" : "Release here for conversion options." }
+    var cancelHelp: String { isKeyboard ? "Press Escape to cancel." : "Release in the center to cancel." }
+
+    func petalAccessibility(for format: OutputFormat, at index: Int, more: Bool) -> (label: String, hint: String) {
+        if more { return ("More formats", "Open the searchable format list.") }
+        let label = presetName(for: format).map { "Apply " + $0 } ?? "Convert to " + format.listTitle
+        let action = isKeyboard ? "Shortcut \(index + 1)." : "Release here to convert."
+        return (label, format.panelHint + " " + action)
+    }
+}
+
 struct InPlaceRingView: View {
     @ObservedObject var state: InPlaceRingState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        InPlaceRingContent(state: state, contrast: .init(solid: solid, increased: contrast == .increased))
+        InPlaceRingContent(state: state, contrast: .init(solid: solid, increased: contrast == .increased),
+                           reduceMotion: reduceMotion)
     }
 }
 
@@ -178,7 +192,7 @@ struct InPlaceRingContent: View {
     @AppStorage("showRingHints") private var showRingHints = true
     @ObservedObject var state: InPlaceRingState
     let contrast: InPlaceContrast
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let reduceMotion: Bool
     @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
     @State private var unfolded = false
     @FocusState private var searchFocused: Bool
@@ -271,7 +285,7 @@ struct InPlaceRingContent: View {
                         .frame(width: advancedZone.width, height: advancedZone.height)
                         .modifier(LensSurface(shape: Capsule(), tint: state.advancedHighlighted ? .accentColor.opacity(0.28) : nil))
                 }.buttonStyle(.plain).accessibilityIdentifier("in-place-advanced")
-                    .help(showRingHints ? "Conversion options (,)" : "").position(x: advancedZone.midX, y: advancedZone.midY)
+                    .help(showRingHints ? state.advancedHelp : "").position(x: advancedZone.midX, y: advancedZone.midY)
             }
         }
         .frame(width: InPlaceRingLayout.size.width, height: InPlaceRingLayout.size.height)
@@ -291,16 +305,13 @@ struct InPlaceRingContent: View {
         }.buttonStyle(.plain)
         .accessibilityLabel("Cancel conversion for " + state.name)
         .accessibilityIdentifier("in-place-cancel")
-        .help(showRingHints ? "Drag back to the center or press Escape to cancel." : "")
+        .help(showRingHints ? state.cancelHelp : "")
     }
 
     private func petal(_ index: Int) -> some View {
         let more = state.formats.count > InPlaceRingLayout.limit && index == count - 1
         let format = state.formats[index]
-        let spokenTitle: String
-        if more { spokenTitle = "More formats" }
-        else if let preset = state.presetName(for: format) { spokenTitle = "Apply " + preset }
-        else { spokenTitle = "Convert to " + format.listTitle }
+        let accessibility = state.petalAccessibility(for: format, at: index, more: more)
         let selected = state.highlighted == index
         let shape = NodeShape(design: state.design)
         return Button {
@@ -334,8 +345,8 @@ struct InPlaceRingContent: View {
         .buttonStyle(.plain)
         .scaleEffect(selected && !reduceMotion ? 1.045 : 1)
         .animation(reduceMotion ? nil : RingMotion.focus, value: selected)
-        .accessibilityLabel(spokenTitle)
-        .accessibilityHint(more ? "Open the searchable format list." : format.panelHint + " Shortcut \(index + 1).")
+        .accessibilityLabel(accessibility.label)
+        .accessibilityHint(accessibility.hint)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(more ? "in-place-more" : "in-place-" + format.rawValue)
         .help(showRingHints ? (more ? "Show all formats" : format.panelHint) : "")
@@ -343,7 +354,7 @@ struct InPlaceRingContent: View {
 
     @ViewBuilder private func receipt(_ message: String) -> some View {
         if state.feedback == .success {
-            SavedCapsule(state: state, message: message)
+            SavedCapsule(state: state, message: message, reduceMotion: reduceMotion)
                 .id(state.session)
         } else {
             Label {
@@ -425,7 +436,7 @@ private struct RingIdentity: ViewModifier {
 private struct SavedCapsule: View {
     @ObservedObject var state: InPlaceRingState
     let message: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let reduceMotion: Bool
     @Environment(\.inPlaceContrast) private var contrast
     @Environment(\.colorScheme) private var colorScheme
     @State private var ink: CGFloat = 0
