@@ -8,7 +8,7 @@ Morph converts local files from a ring beside the pointer. It runs in the menu b
 2. In Finder, start dragging a photo such as `Coast.heic` and hold **Shift**. When the format ring appears, move onto **PNG** and release the mouse. You can let go of Shift as soon as the ring appears. Releasing over the center selects no format.
 3. Look for `Coast.png` in the source folder, or in your configured destination. If that name exists, Morph uses `Coast (2).png` or the next available number. For a batch, select the files together and drag the selection. The ring offers the formats they have in common.
 
-After Morph has verified and saved the output, the check draws and the receipt expands with the output name. Click its **…** menu to preview, reveal or copy the saved files. A single output also offers **Open**. Moving the pointer over the receipt keeps it visible. [Watch a Finder conversion](docs/evidence/v04/build7/finder/A-shift-drag.mp4)
+After Morph has verified and saved the output, the check draws and the receipt expands with the output name. Click its **…** menu to preview, reveal or copy the saved files. A single output also offers **Open**. Moving the pointer over the receipt keeps it visible. [Watch a Finder conversion](docs/evidence/v04/build9/finder/A-shift-drag.mp4)
 
 **Use the keyboard.** Select a file in Finder, leave the pointer near it and press **⇧⌘M** (Shift–Command–M). You can also choose **Finder → Services → Show Morph Ring**. Click a format, press its displayed number, or use the arrow keys and Return. Esc dismisses the ring. In **Formats**, type a preset name such as `Client` or an extension such as `jpg`. If the shortcut is unavailable, check the assignment shown in Finder's Services menu.
 
@@ -20,7 +20,7 @@ macOS controls access to the physical Desktop folder. In the recorded Desktop tr
 
 ## Use the ring for more than one-step conversion
 
-Choose **Advanced** on the ring, drop the file directly onto **Advanced**, or press **,** in the keyboard ring. The file inspector opens beside the selection. These examples use its English controls.
+Choose **Advanced** on the ring, drop the file directly onto **Advanced**, or press **,** in the keyboard ring. The file inspector opens beside the selection. A real Finder recording shows a selected HEIC, the ring, the JPEG preview and the new file in the same folder. [Watch the in-place inspector](docs/evidence/v04/build9/advanced/finder-inspector-export.mp4)
 
 * **Make a two-page handout.** Select two images, invoke the ring, choose **Advanced → Combine PDF**, and arrange the pages using the handles or arrows. Choose original size, A4 or US Letter, type an output name and select **Export**. Each input contributes a page. Combining existing PDFs preserves their original page sizes.
 * **Export selected PDF pages.** Open **Advanced → Export pages** on a five-page PDF. Enter `4, 1–2` and choose PNG. Morph writes three numbered images for pages 4, 1 and 2. **Extract PDF** puts the same ordered selection in one PDF. Leaving the range blank selects all pages.
@@ -84,7 +84,7 @@ To change the in-place Services shortcut, open **System Settings → Keyboard �
 
 **Morph 0.4.0** targets macOS 14 or later. macOS 26 uses native Liquid Glass. Earlier supported versions use system materials. The packaging script checks both Apple Silicon and Intel executable slices. Find the hardware and operating systems exercised in the [test report](docs/TESTING.md).
 
-The reviewed local installer is `build/candidates/0.4.0-build7-reviewed/Morph-0.4.0-build7-reviewed-macOS-dev.dmg`. Build 7 keeps Finder in front for native file drags and repeated keyboard invocations. It also accepts the full-width comma shortcut and preserves content controls in Word templates. Earlier install packages and their recordings have separate identities. [Installer hashes and test scope](docs/INSTALL_QA.md)
+The reviewed local installer is `build/candidates/0.4.0-build9-reviewed/Morph-0.4.0-build9-reviewed-macOS-dev.dmg`. Build 9 keeps the workbench closed when a Finder shortcut opens the ring and its Advanced inspector. With on-screen hints turned off, the format buttons still explain the current action and its number to macOS accessibility clients. [Installer hashes and test scope](docs/INSTALL_QA.md)
 
 **From a development disk image.** Open the development DMG for your version, drag **Morph** to **Applications**, eject the image, and open your installed copy. Quit an older running copy before replacing it. The package uses local ad-hoc signing. Developer ID signing and Apple notarization are reserved for a future distribution build. If Gatekeeper blocks a transferred build, build the app on the target Mac using the steps below.
 

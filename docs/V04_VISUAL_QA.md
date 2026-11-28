@@ -1,5 +1,24 @@
 # Morph 0.4 visual and interaction checks
 
+## Installed build 9
+
+These Finder captures ran on November 29 against the app installed from the ejected developer DMG. Its executable SHA-256 begins `c97e1cbe` and its product source is `89398a0e`. Each trial used the actual Finder, a new generated HEIC and the installed Morph panel. The recorder included only the generated Finder content area and Morph, without audio. [Installation checks](INSTALL_QA.md)
+
+| Action | Actual result |
+| --- | --- |
+| Shift-drag onto PNG | The ring offered JPEG, PDF and PNG at the file. Release saved a neighboring 64 × 32 PNG while Finder retained focus. Fixture `7961C5A0`. [A · Shift-drag, 5.008 s](evidence/v04/build9/finder/A-shift-drag.mp4) |
+| Drag, pause, then release on PNG | An unmodified pointer drag held within the dwell tolerance and produced the same decoded output. Fixture `35819EA9`. [C · Mouse-only conversion, 6.625 s](evidence/v04/build9/finder/C-mouse-only.mp4) |
+| Release at the center | The ring disappeared. Finder remained in front and the directory contained only its original HEIC. Fixture `591BD170`. [E · Cancel, 4.300 s](evidence/v04/build9/finder/E-center-cancel.mp4) |
+| Shift-drag in macOS Dark appearance | The real Finder canvas, target highlight and receipt responded to the system appearance. The decoded PNG matched the light trials. The operator restored the original Light setting and prior foreground application. Fixture `24EBE5EA`. [Dark conversion, 5.228 s](evidence/v04/build9/finder/dark-finder.mp4) |
+
+All three PNGs reopened as 64 × 32 images, decoded to TIFF and matched SHA-256 `9ba6b9c485a34dc9a19a1606a2f0a110da6f38ccfcb800c5b18b638568044922`. Every original matched the project fixture byte for byte. The ring and saved stills come from A. The selected-target still comes from C. [Ring](evidence/v04/build9/finder/finder-ring.png) · [PNG target](evidence/v04/build9/finder/finder-hover.png) · [Saved output](evidence/v04/build9/finder/finder-saved.png) · [Dark Finder](evidence/v04/build9/finder/finder-dark.png)
+
+**Completion receipt.** In Finder, **Services → Show Morph Ring** followed by **2** on the PNG petal exported a generated 6000 × 4000 HEIC. The PNG decoded at 6000 × 4000 and matched SHA-256 `a72a9ff68a7378b8f6ace5c0a7ab8ea25c0a520023d84110ef4a54de7c07960c`. ScreenCaptureKit recorded the exact Morph process before the keypress. The source recording shows the first dot at 2.195 s, a descending segment at 2.245 s, the turn at 2.278 s and the rising arm at 2.312 s. The caption expands after the check completes. Fixture `EEB89B8E`. [D · Receipt in real time](evidence/v04/build9/finder/D-receipt-detail.mp4) · [Twelve source frames in reading order](evidence/v04/build9/finder/receipt-frames.jpg)
+
+**Accessibility.** The native accessibility interface reported the three named format buttons. For PNG, the installed drag panel exposed “Save a lossless PNG. Release here to convert.” The Finder Service panel exposed “Save a lossless PNG. Shortcut 2.” The JPEG and PDF buttons exposed their own explanations and shortcut numbers 1 and 3. The correct keyboard text was available with visual tooltips both enabled and disabled. Build 8 had exposed only each format description. The field checks read native accessibility attributes. Spoken VoiceOver output remains unverified.
+
+**Physical Desktop.** The normal **Privacy & Security → Files & Folders** view showed a Morph-labeled row. It did not expose an identifiable Desktop Folder switch bound to this installed app. The operator restored Settings and did not perform a Desktop drag in this session. Film B remains outstanding. [Desktop acceptance history](GESTURE_RESEARCH.md)
+
 ## Installed build 7
 
 The ejected DMG installation ran on the M4 Mac with macOS 26.6.1. Each operator checked the installed executable’s SHA-256, beginning `69d071d7`, before the gesture. Finder displayed a new folder containing one generated red-and-white HEIC. ScreenCaptureKit recorded that folder’s content area and the tested Morph panel with audio disabled. The shared movies keep the recorder’s timing, including the final frame. [Installer and source identities](INSTALL_QA.md)

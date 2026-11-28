@@ -10,6 +10,10 @@ On the unlocked M4 Mac a real Shift-drag from a generated Finder desktop HEIC in
 
 No decoded PNG was observed beside the generated source. Physical Desktop film B remains open. Its diagnostic movie shows only filtered fixture pixels and remains local. Repeating the installed Desktop conversion depends on the Mac user's own consent decision. Morph's process, the XCTest runner and the recording process have distinct permissions. The original installation remains available for a repeat under its own identity. [Physical test and restoration](GESTURE_RESEARCH.md)
 
+## November 29 private Git transport
+
+GitHub's API confirmed the account and owner `Lance-Gan`, repository `Lance-Gan/Morph`, visibility `PRIVATE`, and the v0.4 branch at `77dc571b68e02aae3f59bc5a5b028d8b2b70fadc`. This includes the frozen build 9 product commit. Three bounded normal pushes of the subsequent test and installation evidence timed out on the HTTPS Git endpoint, using IPv4, default address selection and IPv6. A later unauthenticated reachability check completed DNS resolution but could not establish TCP in nine seconds. GitHub's official SSH endpoint on port 443 answered, but the session's existing agent did not authenticate. The local development history and evidence remain available. Check STATUS for subsequent successful readbacks. [GitHub's alternate Git transport](https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port)
+
 ## 2026-11-22 GitHub 传输（首次推送已恢复）
 
 身份与所有者均为 Lance-Gan，GitHub REST API 返回仓库 Morph 为 private，首次推送前分支列表为空。默认 HTTPS 推送等待过久，12 秒低速阈值的尝试超时。匿名探测在官方 Git 服务地址收到 401，说明地址可达且需要认证。一次性使用 HTTP/1.1、20 秒低速超时、gh 凭据助手后普通 push 退出 0；只读 REST ref 回查开发分支为 `9e920fce86615539ee5d6f91e869ca704137a481`。未调整全局 Git 配置，无需用户处理。后续远程里程碑见 STATUS。
