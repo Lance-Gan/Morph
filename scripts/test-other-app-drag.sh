@@ -30,7 +30,7 @@ case "${1:-build}" in
       for ((i=1; i<=161; i++)); do cp "$root/Sample.heic" "$root/Batch-$i.heic"; done
     fi
     if [[ "$1" == staged-batch ]]; then
-      xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/test-staged-batch.swift -o "$root/check-batch"
+      xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/NativeDragTarget.swift scripts/test-staged-batch.swift -o "$root/check-batch"
       "$root/check-batch" "${MORPH_EXPECTED_APP:?Select the installed QA app}" "$lab" "$root"
       exit
     fi

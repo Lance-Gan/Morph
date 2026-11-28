@@ -17,6 +17,19 @@ case "${1:-build}" in
     xcodebuild "${args[@]}" build-for-testing
     echo "Built Finder film verifier: $qa/finder-recorder"
     ;;
+  native-film)
+    case "${2:-}" in run|dwell|cancel) ;; *) echo "Usage: $0 native-film run|dwell|cancel" >&2; exit 2 ;; esac
+    : "${MORPH_EXPECTED_APP:?Set MORPH_EXPECTED_APP to the running, isolated Morph.app under test}"
+    scripts/test-finder-drag.sh check-session
+    native_tools=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Native-Finder-Tools.XXXXXXXX")
+    export MORPH_FINDER_RECORDER="$native_tools/record"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors \
+      scripts/record-finder-overlay.swift -o "$MORPH_FINDER_RECORDER"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors \
+      scripts/FinderFixtureWindows.swift scripts/NativeDragTarget.swift scripts/test-finder-native-drag.swift \
+      -o "$native_tools/drag"
+    exec "$native_tools/drag" "$2"
+    ;;
   film)
     case "${2:-}" in run|dwell|cancel) ;; *) echo "Usage: $0 film run|dwell|cancel" >&2; exit 2 ;; esac
     scripts/test-finder-drag.sh check-session
@@ -238,5 +251,5 @@ case "${1:-build}" in
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|native-film {run|dwell|cancel}|check-session|run|desktop|desktop-film|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
 esac
