@@ -1,5 +1,17 @@
 # Morph installation checks
 
+## Morph 0.4.0 build 9
+
+The universal Release from `89398a0e25f598c527d4f2cdbb55ae01bc387490` was packaged, mounted read-only and copied to a separate Applications directory on November 29. After ejection, the copied app passed deep strict signature verification. The ZIP and Xcode product matched the installed bundle. Both arm64 and x86_64 slices target macOS 14. [Independent review](V04_INDEPENDENT_REVIEW.md)
+
+| Artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build9-reviewed/Morph-0.4.0-build9-reviewed-macOS-dev.dmg` | `0cd4a5dde85d9f5e3a4b54b5ecbc6355454045ca6974d9795f7350ede3f6a45f` |
+| `build/candidates/0.4.0-build9-reviewed/Morph-dev.zip` | `74ea19f1684fb31251845f4736f3689ffc553126e2ff152f7782d286ae42ecd8` |
+| Installed `Morph.app/Contents/MacOS/Morph` | `c97e1cbe91faafa83ad645a19216969e6a89cff7555dce267fe716788bd1c681` |
+
+Run `bash scripts/verify-install.sh` with the build 9 DMG and ZIP above to repeat the installer check.
+
 ## Morph 0.4.0 build 8
 
 A clean archive of product commit `acb4c3657b4138e8e4ef639b8e458c28e1be25b1` produced the local ad-hoc signed universal Release on the M4 Mac. The packager mounted the DMG read-only, copied the enclosed app, ejected the image and verified its deep strict signature. The installed bundle matched the ZIP and the independently built Xcode product. The app targets macOS 14 and includes both arm64 and x86_64 code.

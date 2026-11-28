@@ -1,5 +1,11 @@
 # Morph verification
 
+## Build 9 on the M4 Mac
+
+On November 29, the Release test archive at `89398a0` compiled in 39.87 seconds using Swift 6.2.3, Xcode 26.2 and warnings as errors. The 76 nonwindow tests passed in 101.804 seconds. The ten native-window cases passed in 18.475 seconds on the unlocked console. Comparison with the compiled inventory found **86 of 86 distinct cases**, with zero skips, duplicate passes or failures. The real glass-window receipt test sampled completed checkmarks and filenames 44.9 ms and 37.1 ms after presentation with Reduce Motion supplied to the native view. The full logs are under `build/evidence/v04/build9-reviewed/strict-*`. [Installer](INSTALL_QA.md) · [Independent review](V04_INDEPENDENT_REVIEW.md)
+
+The build 8 Finder observer read the format descriptions of JPEG, PNG and PDF without their keyboard instructions even though the semantic unit test passed. Build 9 supplies one mode-specific help string to the native button and keeps accessibility help available with the visual hints preference turned off. [Implementation](../Sources/MorphApp/InPlaceRingView.swift)
+
 ## Build 8 on the M4 Mac
 
 Two clean source archives of `acb4c36` were used for independent packaging and Release testing. With Swift 6.2.3 and Xcode 26.2, the strict test executable built in 37.08 s. The nonwindow selection passed 76 cases in 100.529 s. An unlocked console ran 10 native-window cases in 17.435 s. All **86 distinct cases in the compiled inventory** passed exactly once, with zero failures or skips. The commands and selectors follow the release procedure below. Logs, tested source SHA and individual method names are under `build/evidence/v04/build8-reviewed/strict-*`. [Installer identity](INSTALL_QA.md)

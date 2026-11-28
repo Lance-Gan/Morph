@@ -1,5 +1,11 @@
 # Morph 0.4 performance, output safety and recovery
 
+## Build 9 native window timing and build 8 residency
+
+On November 29 the build 9 Release test window activated twelve JPEG targets with a warm median of 10.1 ms. The first activation took 95.8 ms. Its 407 display-link intervals had a median of 8.33 ms, p95 of 9.27 ms and maximum of 46.96 ms. These timings cover the test window on the M4's single display. [Release checks](TESTING.md)
+
+The verified build 8 installation was still responding to a real Finder Service more than 60 hours after its launch on November 26. The November 29 trial generated a 64 × 32 PNG and retained Finder focus. Unified log entries for the same PID, executable and path corroborated the later operator observation. A full wake was logged about six minutes before the conversion. This measures residency across normal sleep and a successful subsequent invocation. [Independent process and field evidence](V04_INDEPENDENT_REVIEW.md)
+
 ## Build 7 native window timing
 
 On the M4, twelve JPEG activations in the Release test window took a median of 9.2 ms from a warm selection to an actionable ring. The first and slowest took 53.7 ms. A separate display-link measurement recorded 409 intervals, with a median of 8.33 ms, p95 of 12.50 ms and maximum of 30.32 ms. These numbers cover the native test window on one display. The real Finder recordings have different starting points and include the physical drag and the test driver's motion. [Release tests](TESTING.md) · [Installed Finder footage](V04_VISUAL_QA.md)
