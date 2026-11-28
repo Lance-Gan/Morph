@@ -1,5 +1,13 @@
 # Morph verification
 
+## Build 8 on the M4 Mac
+
+Two clean source archives of `acb4c36` were used for independent packaging and Release testing. With Swift 6.2.3 and Xcode 26.2, the strict test executable built in 37.08 s. The nonwindow selection passed 76 cases in 100.529 s. An unlocked console ran 10 native-window cases in 17.435 s. All **86 distinct cases in the compiled inventory** passed exactly once, with zero failures or skips. The commands and selectors follow the release procedure below. Logs, tested source SHA and individual method names are under `build/evidence/v04/build8-reviewed/strict-*`. [Installer identity](INSTALL_QA.md)
+
+The native overlay test copied the two newly published JPEGs onto a unique AppKit test pasteboard, read them back as file URLs and decoded both. When a file from the next batch moved before Copy, Morph reported the missing path and preserved the previous pasteboard generation. The system's general clipboard remained outside this test. Another case checks the mode-specific hint and visible help strings for ordinary JPEG and pinned presets. Both new tests ran in the final archive.
+
+The shipping receipt renderer produced complete checks with the correct filename in two immediate solid-material layouts with Reduce Motion supplied as a local render input. Two independent native glass-window samples also showed the complete saved state. ScreenCaptureKit returned those samples 38.0 ms and 37.9 ms after the window was presented. The solid check measures first-layout output. The glass check measures the sampled live window. The operator supplied the input without changing the Mac’s global accessibility settings.
+
 ## Reviewed build 7 on the M4 Mac
 
 Two independent source archives of `d8df0de` matched across every file under Sources, Resources and tests, plus Package.swift. The Release suite built with Swift 6.2.3, Xcode 26.2 and warnings as errors in 48.61 s. Its 75 nonwindow cases took 101.456 s and nine native-window cases took 16.173 s. Every pass was matched to the compiled inventory: **84 of 84 distinct cases**, with zero skips, failures or duplicates. The filter and build flags match the build 6 commands below. The complete logs are under `build/evidence/v04/build7-reviewed/strict-*`.

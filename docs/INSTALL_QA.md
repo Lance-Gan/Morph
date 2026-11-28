@@ -1,5 +1,17 @@
 # Morph installation checks
 
+## Morph 0.4.0 build 8
+
+A clean archive of product commit `acb4c3657b4138e8e4ef639b8e458c28e1be25b1` produced the local ad-hoc signed universal Release on the M4 Mac. The packager mounted the DMG read-only, copied the enclosed app, ejected the image and verified its deep strict signature. The installed bundle matched the ZIP and the independently built Xcode product. The app targets macOS 14 and includes both arm64 and x86_64 code.
+
+| Artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build8-reviewed/Morph-0.4.0-build8-reviewed-macOS-dev.dmg` | `cd1c1ce1d6e1bb6f4d9f60112bc950ebec4743d263789730a738778a77e29e18` |
+| `build/candidates/0.4.0-build8-reviewed/Morph-dev.zip` | `41dadba780cf3d3147fdae7a60027ec61d89cd2c48cf6a1199518694f0727aaa` |
+| Installed `Morph.app/Contents/MacOS/Morph` | `3a064be2e0d87ee414789d9f2b03d65d9084e2f3e30e45f20832a3bad2f595f2` |
+
+Run `bash scripts/verify-install.sh` with the DMG and ZIP paths above. The mounted and installed QA paths and command results are in `build/evidence/v04/build8-reviewed/{install,package}.log`. [Release and interaction checks](TESTING.md)
+
 ## Morph 0.4.0 build 7 · November 26
 
 The clean product archive came from `d8df0de0d1777880299051922be192b34c138d41`. The local packager produced a two-architecture Release. After mounting the disk image read-only, the copied application matched the mounted app, the extracted ZIP and the separate clean Xcode product. Both architectures and the deep, strict ad-hoc signature were verified, including after ejection. The acceptance operators launched the ejected application from its separate temporary Applications folder. [Interactive and Release tests](TESTING.md)
