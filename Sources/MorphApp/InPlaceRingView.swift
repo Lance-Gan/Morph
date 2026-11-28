@@ -164,6 +164,16 @@ private struct LensSurface<S: Shape>: ViewModifier {
     }
 }
 
+private extension View {
+    @ViewBuilder func ringHelp(_ hint: String, showTooltip: Bool) -> some View {
+        if showTooltip {
+            help(hint).accessibilityHint(hint)
+        } else {
+            accessibilityHint(hint)
+        }
+    }
+}
+
 extension InPlaceRingState {
     var advancedHelp: String { isKeyboard ? "Conversion options (,)" : "Release here for conversion options." }
     var cancelHelp: String { isKeyboard ? "Press Escape to cancel." : "Release in the center to cancel." }
@@ -285,7 +295,8 @@ struct InPlaceRingContent: View {
                         .frame(width: advancedZone.width, height: advancedZone.height)
                         .modifier(LensSurface(shape: Capsule(), tint: state.advancedHighlighted ? .accentColor.opacity(0.28) : nil))
                 }.buttonStyle(.plain).accessibilityIdentifier("in-place-advanced")
-                    .help(showRingHints ? state.advancedHelp : "").position(x: advancedZone.midX, y: advancedZone.midY)
+                    .ringHelp(state.advancedHelp, showTooltip: showRingHints)
+                    .position(x: advancedZone.midX, y: advancedZone.midY)
             }
         }
         .frame(width: InPlaceRingLayout.size.width, height: InPlaceRingLayout.size.height)
@@ -305,7 +316,7 @@ struct InPlaceRingContent: View {
         }.buttonStyle(.plain)
         .accessibilityLabel("Cancel conversion for " + state.name)
         .accessibilityIdentifier("in-place-cancel")
-        .help(showRingHints ? state.cancelHelp : "")
+        .ringHelp(state.cancelHelp, showTooltip: showRingHints)
     }
 
     private func petal(_ index: Int) -> some View {
@@ -346,10 +357,9 @@ struct InPlaceRingContent: View {
         .scaleEffect(selected && !reduceMotion ? 1.045 : 1)
         .animation(reduceMotion ? nil : RingMotion.focus, value: selected)
         .accessibilityLabel(accessibility.label)
-        .accessibilityHint(accessibility.hint)
+        .ringHelp(accessibility.hint, showTooltip: showRingHints)
         .accessibilityAddTraits(selected ? [.isSelected] : [])
         .accessibilityIdentifier(more ? "in-place-more" : "in-place-" + format.rawValue)
-        .help(showRingHints ? (more ? "Show all formats" : format.panelHint) : "")
     }
 
     @ViewBuilder private func receipt(_ message: String) -> some View {
