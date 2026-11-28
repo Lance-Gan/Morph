@@ -1,5 +1,19 @@
 # Morph installation checks
 
+## Morph 0.4.0 build 10
+
+Two clean archives of product commit `8c6f841cab4518d6d38d7dd8892000b69723db78` supplied packaging and Release tests. On November 29 the frozen DMG mounted read-only, its app was copied to a separate test Applications directory, the ZIP was extracted and the image was ejected. The copied, archived and built bundles matched. The ejected installation passed deep strict ad-hoc signature verification and contains arm64 and x86_64 code. On the M4, all 87 Release cases passed after the console unlocked. [Verification](TESTING.md)
+
+| Frozen archive artifact | SHA-256 |
+| --- | --- |
+| `build/candidates/0.4.0-build10/Morph-0.4.0-build10-macOS-dev.dmg` | `cd6db1c38e5f35ec2ce76c214146cfde0af70a54ab54842597833fa42d5af855` |
+| `build/candidates/0.4.0-build10/Morph-dev.zip` | `e99005244eb39cc45b5451301096569a8043effc8b7665640d05334a19df65cd` |
+| Installed executable after ejection | `939a2b30d40a68375df590848862891cf499cf23f970184f61fea611c2dda2c6` |
+
+**Workspace launch entry.** The previous link resolved to a temporary application directory that lacked both its manifest and its executable. The cause of those missing files was undetermined. A separate workspace Release build restored `build/Morph.app` using a signed product retained under `~/Library/Developer/Morph/LocalProducts/`. The old ZIP and DMG were copied to a local rollback directory. The new workspace app passed deep strict verification, includes both architectures and matches its own ZIP and ejected DMG copy. Its executable SHA-256 is `20e9e09e43205b03130c71524447cb4a696edc6e688098db39600dc33c792773`. The workspace DMG checksum is `29c3b9c5990607d988f6fddd4772a4cb3ceecdd2199416dc6a25551e42a1e6c6`. Use the table above for the separately archived candidate. [Build and installation commands](../README.md)
+
+A separate storage regression performed three builds in a generated checkout. It kept an intentionally incomplete prior copy, selected a matching signed replacement on the next build, then reused that replacement. Moving the entire synthetic Xcode temporary directory away left `build/Morph.app` byte-identical to the reference application, with a valid signature. The three build logs and the check result are under `build/evidence/v04/build10-reviewed/storage-*`.
+
 ## Morph 0.4.0 build 9
 
 The universal Release from `89398a0e25f598c527d4f2cdbb55ae01bc387490` was packaged, mounted read-only and copied to a separate Applications directory on November 29. After ejection, the copied app passed deep strict signature verification. The ZIP and Xcode product matched the installed bundle. Both arm64 and x86_64 slices target macOS 14. [Independent review](V04_INDEPENDENT_REVIEW.md)
