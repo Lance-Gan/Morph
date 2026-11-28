@@ -27,11 +27,16 @@ final class DragPad: NSView, NSDraggingSource, NSFilePromiseProviderDelegate {
         label.draw(at: CGPoint(x: box.midX - label.size().width / 2, y: box.midY - label.size().height / 2))
     }
 
-    override func mouseDown(with event: NSEvent) {}
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { log("pointer down on generated source") }
     override func mouseDragged(with event: NSEvent) {
+        log("pointer dragged on generated source")
         let writers: [NSPasteboardWriting]
         switch kind {
         case "file": writers = [fixture as NSURL]
+        case "partial":
+            let folder = fixture.deletingLastPathComponent()
+            writers = ["Morning.heic", "Read only/Harbor.heic"].map { folder.appendingPathComponent($0) as NSURL }
         case "batch":
             writers = (1...161).map { fixture.deletingLastPathComponent().appendingPathComponent("Batch-\($0).heic") as NSURL }
         case "promise": writers = [NSFilePromiseProvider(fileType: UTType.heic.identifier, delegate: self)]
@@ -85,7 +90,7 @@ final class SourceDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard !staging.isEmpty, ["file", "batch", "promise", "text"].contains(kind),
+        guard !staging.isEmpty, ["file", "batch", "partial", "promise", "text"].contains(kind),
               ["window", "full", "repeat"].contains(mode) else { NSApp.terminate(nil); return }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 660, height: 430),
             styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)

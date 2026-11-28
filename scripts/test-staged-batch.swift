@@ -17,7 +17,10 @@ import ImageIO
 
     static func run() async throws {
         let args = CommandLine.arguments
-        guard args.count == 4, NativeDragTarget.unlocked(), CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess() else { exit(77) }
+        guard args.count == 4 || args.count == 5 && ["staged-batch", "partial-batch"].contains(args[4]) else { exit(2) }
+        let partial = args.last == "partial-batch"
+        guard NativeDragTarget.unlocked(), CGPreflightPostEventAccess(), CGPreflightScreenCaptureAccess(),
+              !partial || AXIsProcessTrusted() else { exit(77) }
         let installed = URL(fileURLWithPath: args[1]).resolvingSymlinksInPath()
         let lab = URL(fileURLWithPath: args[2]).resolvingSymlinksInPath()
         let folder = URL(fileURLWithPath: args[3], isDirectory: true).resolvingSymlinksInPath()
@@ -44,20 +47,34 @@ import ImageIO
         guard command.split(whereSeparator: \.isWhitespace).contains("--morph-ephemeral-workflow") else {
             throw NativeDragError("Expected the isolated test installation.")
         }
+        if partial, NativeDragTarget.window(pid: app.processIdentifier, name: "Morph") != nil {
+            throw NativeDragError("The partial-save trial requires the workbench to begin closed.")
+        }
         let expected = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/red-white-64x32.heic"))
-        let inputs = (1...161).map { folder.appendingPathComponent("Batch-\($0).heic") }
+        let inputs = partial ? ["Morning.heic", "Read only/Harbor.heic"].map { folder.appendingPathComponent($0) } :
+            (1...161).map { folder.appendingPathComponent("Batch-\($0).heic") }
         let outputs = inputs.map { $0.deletingPathExtension().appendingPathExtension("png") }
         for (input, output) in zip(inputs, outputs) {
             guard try Data(contentsOf: input) == expected, !FileManager.default.fileExists(atPath: output.path) else {
                 throw NativeDragError("Fixture mismatch.")
             }
         }
+        let readOnly = partial ? try PartialBatchCheck.readOnlyDestination(in: folder) : nil
+        defer {
+            if let readOnly {
+                _ = fchmod(readOnly.fileDescriptor, 0o700)
+                try? readOnly.close()
+            }
+        }
         let previous = NSWorkspace.shared.frontmostApplication
         let pointer = CGEvent(source: nil)?.location
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
-        config.environment = ["MORPH_SOURCE_KIND": "batch", "MORPH_SOURCE_MODE": "window", "MORPH_SOURCE_ROOT": folder.path]
+        config.environment = ["MORPH_SOURCE_KIND": partial ? "partial" : "batch", "MORPH_SOURCE_MODE": "window", "MORPH_SOURCE_ROOT": folder.path]
         let sender = try await NSWorkspace.shared.openApplication(at: lab, configuration: config)
+        guard sender.bundleURL?.resolvingSymlinksInPath().path == lab.path else {
+            throw NativeDragError("Launch Services returned a different drag lab.")
+        }
         defer {
             let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
             let ownsSession =
@@ -74,11 +91,11 @@ import ImageIO
         {
             try await Task.sleep(for: .milliseconds(60))
         }
-        guard let surface = NativeDragTarget.window(pid: sender.processIdentifier, name: "Morph Drag Lab")?.insetBy(dx: 10, dy: 35),
-            sender.isActive,
-            let source = CGEventSource(stateID: .combinedSessionState),
-            !CGEventSource.buttonState(.combinedSessionState, button: .left)
-        else { throw NativeDragError("Drag lab unavailable or pointer already in use.") }
+        guard let surface = NativeDragTarget.window(pid: sender.processIdentifier, name: "Morph Drag Lab")?.insetBy(dx: 10, dy: 35)
+        else { throw NativeDragError("The generated drag window did not become visible.") }
+        guard sender.isActive else { throw NativeDragError("The generated drag window did not acquire foreground.") }
+        guard !CGEventSource.buttonState(.combinedSessionState, button: .left) else { throw NativeDragError("The left pointer button is in use.") }
+        guard let source = CGEventSource(stateID: .combinedSessionState) else { throw NativeDragError("The event source is unavailable.") }
         let origin = CGPoint(x: surface.midX, y: surface.midY)
         let frontDeadline = ContinuousClock.now + .seconds(4)
         while !NativeDragTarget.ownsPoint(origin, pid: sender.processIdentifier, name: "Morph Drag Lab"), ContinuousClock.now < frontDeadline {
@@ -113,9 +130,20 @@ import ImageIO
             }
         }
         try mouse(.mouseMoved, to: origin)
+        try await Task.sleep(for: .milliseconds(120))
+        guard NativeDragTarget.ownsPoint(origin, pid: sender.processIdentifier, name: "Morph Drag Lab") else {
+            throw NativeDragError("The pointer no longer lies on the generated drag window.")
+        }
         try mouse(.leftMouseDown, to: origin)
         held = true
-        try await Task.sleep(for: .milliseconds(180))
+        let report = folder.appendingPathComponent("sender-" + (partial ? "partial" : "batch") + "-window.txt")
+        let pressDeadline = ContinuousClock.now + .seconds(2)
+        while !((try? String(contentsOf: report, encoding: .utf8)) ?? "").contains("pointer down on generated source") {
+            guard NativeDragTarget.unlocked(), sender.isActive, ContinuousClock.now < pressDeadline else {
+                throw NativeDragError("The generated source did not receive the pointer-down event.")
+            }
+            try await Task.sleep(for: .milliseconds(50))
+        }
         try await move(to: CGPoint(x: origin.x + 36, y: origin.y + 6), steps: 12)
         let (ring, png, ringNumber) = try await NativeDragTarget.aim(pid: app.processIdentifier)
         let outside = CGPoint(x: ring.maxX + 13, y: png.y)
@@ -135,6 +163,11 @@ import ImageIO
         }
         try mouse(.leftMouseUp, to: png)
         held = false
+        if let readOnly {
+            try await PartialBatchCheck.verifyAndRetry(app: app, sender: sender, ring: ringNumber, folder: folder,
+                                                       inputs: inputs, outputs: outputs, original: expected, readOnly: readOnly)
+            return
+        }
         let end = ContinuousClock.now + .seconds(25)
         while !outputs.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) && ContinuousClock.now < end {
             try await Task.sleep(for: .milliseconds(120))
@@ -147,15 +180,19 @@ import ImageIO
             throw NativeDragError("The published filenames did not match the 161 inputs.")
         }
         for (input, output) in zip(inputs, outputs) {
-            guard try Data(contentsOf: input) == expected, let decoded = CGImageSourceCreateWithURL(output as CFURL, nil),
-                CGImageSourceGetType(decoded) as String? == "public.png",
-                let image = CGImageSourceCreateImageAtIndex(decoded, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary),
-                image.width == 64, image.height == 32,
-                CGImageSourceGetStatusAtIndex(decoded, 0) == .statusComplete
+            guard try Data(contentsOf: input) == expected, isFixturePNG(output)
             else { throw NativeDragError("An original or decoded output differs from the fixture.") }
         }
         guard retainedFocus else { throw NativeDragError("All 161 PNGs decoded, but the source application lost focus.") }
         print("Passed native drag of 161 HEICs, 161 independently decoded PNGs, originals intact, sender foreground.")
+    }
+
+    static func isFixturePNG(_ url: URL) -> Bool {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetType(source) as String? == "public.png",
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return false }
+        return image.width == 64 && image.height == 32 && CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
     }
 
     static func main() async {

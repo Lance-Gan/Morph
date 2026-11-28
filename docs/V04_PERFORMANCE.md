@@ -1,5 +1,11 @@
 # Morph 0.4 performance, output safety and recovery
 
+## Build 10 on the M4 Mac
+
+The Release test window took a median of 11.7 ms to activate a warm JPEG target across 12 selections. The first activation took 71.3 ms. Across 407 display-link intervals the median was 8.33 ms, p95 was 9.12 ms and the longest was 39.61 ms. These figures describe the test window on one display. [Field recordings](V04_VISUAL_QA.md)
+
+The queue completed 45 paced batches and 180 deliveries in 95.101 s. The open-descriptor count stayed at five between batches. Idle RSS was 43.7 MiB after the first batch, peaked at 45.4 MiB and ended at 30.6 MiB. The process used 0.0051 CPU seconds in its final 3.046-second idle interval. The separate installed test with a 161-file native drag verified every PNG. The longer sleep and wake observation below used build 8. [Release and installed-batch checks](TESTING.md)
+
 ## Build 9 native window timing and build 8 residency
 
 On November 29 the build 9 Release test window activated twelve JPEG targets with a warm median of 10.1 ms. The first activation took 95.8 ms. Its 407 display-link intervals had a median of 8.33 ms, p95 of 9.27 ms and maximum of 46.96 ms. These timings cover the test window on the M4's single display. [Release checks](TESTING.md)

@@ -1,5 +1,22 @@
 # Morph 0.4 visual and interaction checks
 
+## Build 10 partial-save warning
+
+The two stills below came from an actual failed export of `Harbor.heic` after `Morning.png` was saved. The test attached the production ring observer to that job, then rendered its SwiftUI state synchronously on light and dark solid accessibility surfaces. Both 720 × 640 images show a warning triangle, the count, the filename and the permission explanation. Vision read through the final word “retry” in both. Only the EXIF chunk was removed from the shared PNGs. These images measure text fit and contrast. A separate run captured the installed glass panel after the same failure and pressed **Retry remaining** in the Activity sheet. That action completed both files while preserving the first publication. [Installed glass warning](evidence/v04/build10/receipt/installed-partial-save.png) [Light](evidence/v04/build10/receipt/partial-save-light.png) · [Dark](evidence/v04/build10/receipt/partial-save-dark.png) · [File and queue checks](TESTING.md)
+
+## Installed build 10
+
+| Recorded action | Observed output |
+| --- | --- |
+| [A · Finder Shift-drag](evidence/v04/build10/finder/A-shift-drag.mp4) | Release on PNG saved a neighboring 64 × 32 file. Finder stayed in front. |
+| [C · Mouse-only dwell](evidence/v04/build10/finder/C-mouse-only.mp4) | The formats appeared during an unmodified drag. The resulting PNG matched A byte for byte. |
+| [D · Save and drawn check](evidence/v04/build10/finder/D-receipt-detail.mp4) | Finder Services followed by 2 saved a decoded 6000 × 4000 PNG. Ink appears at 2.292 s and extends into the longer rising stroke before the filename expands. |
+| [E · Cancel at center](evidence/v04/build10/finder/E-center-cancel.mp4) | The ring closed. The generated folder contained only the original HEIC. |
+| [F · Encoded JPEG preview](evidence/v04/build10/advanced/F-encoded-preview.mp4) | The workbench saved a 23,841-byte JPEG at 640 × 382. [Compare the original and encoded result](evidence/v04/build10/advanced/encoded-preview.png) |
+| [G · Editable presentation](evidence/v04/build10/advanced/G-editable-slides.mp4) | The edited title and Paper style were present in the five-slide file. [Generated PowerPoint](evidence/v04/build10/advanced/coastal-field-briefing.pptx) |
+
+A, C, D and E each closed their own generated Finder window. All six films use the ejected build 10 installation. The original streams have one video track each. The published advanced films mask the folder path when the workbench shows a saved output. The 1,187 published frames retain their source timing within 2 ms. Physical Desktop B still requires a converted file and a corresponding recording. [Field tests](TESTING.md) · [Folder consent](BLOCKERS.md)
+
 ## Installed build 9
 
 These Finder captures ran on November 29 against the app installed from the ejected developer DMG. Its executable SHA-256 begins `c97e1cbe` and its product source is `89398a0e`. Each trial used the actual Finder, a new generated HEIC and the installed Morph panel. The recorder included only the generated Finder content area and Morph, without audio. [Installation checks](INSTALL_QA.md)

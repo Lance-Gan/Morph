@@ -2,7 +2,7 @@
 
 当前可复现的外部阻塞是 macOS 对 Morph 访问桌面文件夹的授权。Finder 快捷键、拖放、安装包及系统兼容性的实测结果按版本记录在 [验收记录](TESTING.md)。本机为单显示器 M4，Intel、macOS 14、双屏及 VoiceOver 实际朗读仍待专项验收。
 
-On November 29 the accessible Files & Folders pane contained one Morph-labeled entry. It exposed no identifiable **Desktop Folder** switch for the tested installation. The read-only inspection left permissions unchanged. No new physical Desktop conversion was issued. Build 9 verified two Finder drag routes, the native keyboard Service and the Intel app under Rosetta on the M4. Hardware Intel remains a separate field check.
+On November 29 the accessible Files & Folders pane contained one Morph-labeled entry. The read-only inspection followed its two related accessibility rows, including the disclosure relationship. Neither exposed an identifiable **Desktop Folder** label or switch for the tested installation. The operator restored the Settings window and disclosure state. No new physical Desktop conversion was issued. Build 9 verified two Finder drag routes, the native keyboard Service and the Intel app under Rosetta on the M4. Hardware Intel remains a separate field check.
 
 ## Build 5 physical Desktop consent on November 26
 

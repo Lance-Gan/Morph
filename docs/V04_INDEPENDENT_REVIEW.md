@@ -1,5 +1,15 @@
 # Independent product and engineering review
 
+## Build 10 audit · 29 November 2026
+
+Two source archives of `8c6f841` supplied the reviewed installer and the test build. The ejected executable matched SHA-256 `939a2b30d40a68375df590848862891cf499cf23f970184f61fea611c2dda2c6`. The package contained arm64 and x86_64 slices and passed strict signature verification. Comparing the Release test output against its compiled inventory found 87 unique passes, zero skips, and zero failures. Rosetta ran the 31 Intel conversion cases and all 15 workflow cases on the M4. [Installer](INSTALL_QA.md) · [Tests](TESTING.md)
+
+Image I/O decoded all 161 files from a single native drag. With a separate two-file job, an OCR read of the installed ring identified the failed input and write-access reason after the first output was saved. Clicking **Retry remaining** recovered the missing PNG. The original inputs, first PNG bytes and first PNG inode matched their pre-retry values. A regression against the previous source had observed an empty first failure message. [Installed warning and controlled comparisons](V04_VISUAL_QA.md)
+
+All six films decoded as silent video. There are 1,187 frames with source timestamps preserved within 2 ms. A privacy check covered 578 frames and stills, including every frame of both workbench recordings. Visual inspection followed the generated Finder item through drag, conversion or cancellation. For film G, python-pptx changed the first slide title in a separate copy and reopened it. Independent LibreOffice rendering and PDF text extraction recovered both the original and revised titles, each in a five-page output. [Finder films](V04_VISUAL_QA.md) · [Workbench recordings and editable deck](V04_ADVANCED_QA.md)
+
+The current installation passed the Finder Services menu test. Its additional direct keyboard trial did not show the ring. Physical Desktop B still lacks a decoded neighboring file and a qualifying recording. Physical Intel, macOS 14, dual displays and spoken VoiceOver also remain open. [Field limits](BLOCKERS.md)
+
 ## Build 9 audit · 29 November 2026
 
 The two clean archives of product commit `89398a0e25f598c527d4f2cdbb55ae01bc387490` matched across all 61 source, test, resource and package-manifest files. Independent SHA-256 reads confirmed the DMG (`0cd4a5dde85d9f5e3a4b54b5ecbc6355454045ca6974d9795f7350ede3f6a45f`), ZIP (`74ea19f1684fb31251845f4736f3689ffc553126e2ff152f7782d286ae42ecd8`) and installed executable (`c97e1cbe91faafa83ad645a19216969e6a89cff7555dce267fe716788bd1c681`). All five files inside the zipped application matched the separate installed copy after disk-image ejection. That app passed deep, strict local signature verification, contains both arm64 and x86_64 code and declares macOS 14.0 as its minimum. [Package reproduction](INSTALL_QA.md)

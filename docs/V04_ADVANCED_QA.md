@@ -1,5 +1,14 @@
 # Advanced file actions and presentation preview
 
+## Installed build 10 evidence
+
+Both recordings below came from the universal app copied off the reviewed DMG and run after ejection. They use generated inputs in the workbench. The Finder-only inspector has a separate build 9 film below. In the additional build 10 direct-shortcut trial the ring did not appear. [Finder results](TESTING.md)
+
+| Action | Observed result |
+| --- | --- |
+| Resize a PNG and preview the JPEG | A zero long edge disabled export. At 640 px the inspector showed the 1,440 × 860 original beside its encoded preview. The saved JPEG decoded at 640 × 382 and occupied 23,841 bytes. [6.79-second recording](evidence/v04/build10/advanced/F-encoded-preview.mp4) · [Encoded comparison](evidence/v04/build10/advanced/encoded-preview.png) |
+| Edit a PowerPoint before export | The first slide kept “Coastal field briefing” after changing the style to Paper. The five-slide export contained editable DrawingML text and the Paper fill `F9F7EF`. A separate PowerPoint reader changed the first title in a copy. LibreOffice rendered both decks to five PDF pages, and each first page contained the expected title. The shared deck kept SHA-256 `dab0d8235173b760e9dd3265b99d7db5730e7140ab2adcb8fe15629d75b8a91e`. [10.83-second recording](evidence/v04/build10/advanced/G-editable-slides.mp4) · [Editable deck](evidence/v04/build10/advanced/coastal-field-briefing.pptx) |
+
 ## Installed build 9 evidence
 
 On November 29, 2026, the ejected development disk image supplied Morph 0.4.0 (9), executable SHA-256 `c97e1cbe91faafa83ad645a19216969e6a89cff7555dce267fe716788bd1c681`. The following recordings use generated inputs and the actual installed app. Finder stayed frontmost during the first workflow. The other two workflows deliberately opened the workbench to demonstrate its editing controls.

@@ -186,15 +186,16 @@ import ImageIO
         if !finder.isActive { _ = finder.activate(options: []) }
         _ = AXUIElementPerformAction(fixtureWindow, kAXRaiseAction as CFString)
         try await Task.sleep(for: .milliseconds(300))
-        guard
-            let fixtureFrame = NativeDragTarget.window(
-                pid: finder.processIdentifier, name: folder.lastPathComponent), finder.isActive,
-            let eventSource = CGEventSource(stateID: .combinedSessionState),
-            !CGEventSource.buttonState(.combinedSessionState, button: .left)
-        else {
-            throw NativeDragError(
-                "The generated Finder folder is unavailable or the pointer is already in use.")
+        let visibleDeadline = ContinuousClock.now + .seconds(4)
+        var visible = NativeDragTarget.window(pid: finder.processIdentifier, name: folder.lastPathComponent)
+        while visible == nil, NativeDragTarget.unlocked(), finder.isActive, ContinuousClock.now < visibleDeadline {
+            try await Task.sleep(for: .milliseconds(90))
+            visible = NativeDragTarget.window(pid: finder.processIdentifier, name: folder.lastPathComponent)
         }
+        guard let fixtureFrame = visible else { throw NativeDragError("The generated Finder window is not on screen.") }
+        guard finder.isActive else { throw NativeDragError("Finder lost foreground before the drag.") }
+        guard !CGEventSource.buttonState(.combinedSessionState, button: .left) else { throw NativeDragError("The left pointer button is in use.") }
+        guard let eventSource = CGEventSource(stateID: .combinedSessionState) else { throw NativeDragError("The event source is unavailable.") }
         let safe = fixtureFrame.insetBy(dx: 12, dy: 38)
         var point = CGPoint(x: originalRect.midX, y: originalRect.midY)
         var held = false

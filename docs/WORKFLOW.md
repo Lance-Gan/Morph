@@ -1,6 +1,6 @@
 # Converting with Morph
 
-Choose one or more files in Finder and invoke **Convert with Morph**. Morph inspects each input and offers formats supported by the whole selection. Selecting an output format queues a job. You can choose another set of files while the first job is running. Open **Activity** to see each job and expand a row to reveal its outputs in Finder.
+In Finder, drag one or more files and hold **Shift** to open the ring beside the pointer. Release on the desired format. With files already selected, **⇧⌘M** opens the same ring for keyboard input. Morph offers formats supported by the whole selection and saves each verified copy beside its source by default. You can start another batch while the first runs. Click the Morph menu bar icon, then **Activity**, to review jobs and reveal saved files. [Watch the Finder gesture](evidence/v04/build9/finder/A-shift-drag.mp4)
 
 ## Queue controls
 
@@ -9,6 +9,8 @@ Choose one or more files in Finder and invoke **Convert with Morph**. Morph insp
 - **Retry remaining** resumes at the first input without a recorded output. Restoring access to a missing input or an unwritable folder can allow the same job to succeed.
 - Closing the panel keeps the queue running. Quitting Morph requests cancellation and waits for the active worker to clean up. At the next launch, resume queued jobs or retry interrupted work in Activity.
 - **Clear finished activity** removes records belonging to finished, failed, cancelled and interrupted jobs. Queued jobs, running jobs and exported files are preserved.
+
+For example, drag `Morning.heic` and `Harbor.heic` together and choose **PNG**. If the first folder accepts new files and the second is read-only, `Morning.png` is already saved. The failure identifies `Harbor.heic`. Once its destination is writable, open **Activity**, find the batch and choose **Retry remaining**. Morph creates `Harbor.png` and keeps the first copy in place. The job can also be resumed this way after reopening Morph.
 
 ## Output settings and presets
 
