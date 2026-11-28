@@ -205,13 +205,14 @@ import Vision
         }
         NSWorkspace.shared.activateFileViewerSelecting([source])
         let axFinder = AXUIElementCreateApplication(finder.processIdentifier)
-        guard wait(8, for: {
-            guard finder.isActive, let window = attribute(axFinder, kAXFocusedWindowAttribute),
+        func fixtureIsSelected() -> Bool {
+            guard unlocked(), finder.isActive, let window = attribute(axFinder, kAXFocusedWindowAttribute),
                   CFGetTypeID(window) == AXUIElementGetTypeID() else { return false }
             let element = window as! AXUIElement
             return attribute(element, kAXTitleAttribute) as? String == folder.lastPathComponent &&
                 containsSelection(element, name: source.lastPathComponent)
-        }) else { throw Failure("Generated Finder selection was not confirmed. No shortcut issued.") }
+        }
+        guard wait(8, for: fixtureIsSelected) else { throw Failure("Generated Finder selection was not confirmed. No shortcut issued.") }
         let evidence = FileManager.default.temporaryDirectory.appendingPathComponent("Morph-Service-Capture." + id)
         if exportInPlace { try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: false) }
         let originalPointer = CGEvent(source: nil)?.location
@@ -224,8 +225,18 @@ import Vision
             }
         }
         if recording != nil { try await Task.sleep(for: .milliseconds(1100)) }
+        guard fixtureIsSelected() else { throw Failure("The test file lost selection before the shortcut.") }
         try key(try keyCode(for: "m"), flags: [.maskShift, .maskCommand])
-        guard wait(5, for: { ring(app.processIdentifier) && finder.isActive }) else { throw Failure("The installed Finder Service ring did not appear.") }
+        guard wait(5, for: { ring(app.processIdentifier) && finder.isActive }) else {
+            if let id = app.bundleIdentifier, let testedURL = app.bundleURL,
+               let registered = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id),
+               let bundle = Bundle(url: registered), bundle.bundleIdentifier == id {
+                let matches = registered.standardizedFileURL.resolvingSymlinksInPath() == testedURL.standardizedFileURL.resolvingSymlinksInPath()
+                let version = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown"
+                print("MORPH_KEYBOARD_REGISTRATION defaultBuild=\(version) isTestInstallation=\(matches)")
+            }
+            throw Failure("The installed Finder Service ring did not appear.")
+        }
         var completed = false
         defer {
             if !completed && unlocked() && finder.isActive && (ring(app.processIdentifier) || inspectorVisible(app.processIdentifier)) {
