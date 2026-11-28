@@ -2,6 +2,8 @@
 
 当前可复现的外部阻塞是 macOS 对 Morph 访问桌面文件夹的授权。Finder 快捷键、拖放、安装包及系统兼容性的实测结果按版本记录在 [验收记录](TESTING.md)。本机为单显示器 M4，Intel、macOS 14、双屏及 VoiceOver 实际朗读仍待专项验收。
 
+On November 29 the accessible Files & Folders pane contained one Morph-labeled entry. It exposed no identifiable **Desktop Folder** switch for the tested installation. The read-only inspection left permissions unchanged. No new physical Desktop conversion was issued. Build 9 verified two Finder drag routes, the native keyboard Service and the Intel app under Rosetta on the M4. Hardware Intel remains a separate field check.
+
 ## Build 5 physical Desktop consent on November 26
 
 On the unlocked M4 Mac a real Shift-drag from a generated Finder desktop HEIC invoked the installed build 5 ring. During that gesture macOS requested Desktop folder access for `app.morph.local` (PID 4881). The unified TCC log identifies request `89807.53`, service `kTCCServiceSystemPolicyDesktopFolder`, a non-preflight request and a system prompt at 11:47:55 local. At 11:48:52 the result was `authValue=0, authReason=13`. No allow decision was recorded. The log does not establish who responded. The installed bundle lacked a custom `NSDesktopFolderUsageDescription`; macOS supplied its standard notice.

@@ -10,7 +10,7 @@ The universal Release from `89398a0e25f598c527d4f2cdbb55ae01bc387490` was packag
 | `build/candidates/0.4.0-build9-reviewed/Morph-dev.zip` | `74ea19f1684fb31251845f4736f3689ffc553126e2ff152f7782d286ae42ecd8` |
 | Installed `Morph.app/Contents/MacOS/Morph` | `c97e1cbe91faafa83ad645a19216969e6a89cff7555dce267fe716788bd1c681` |
 
-Run `bash scripts/verify-install.sh` with the build 9 DMG and ZIP above to repeat the installer check.
+Run `bash scripts/verify-install.sh` with the build 9 DMG and ZIP above to repeat the installer check. In a second launch on the M4 with the Intel slice selected, Finder ⇧⌘M → 2 saved a decoded PNG. **Open** on that receipt opened the exact output URL in Apple Preview. The process architecture was checked before and after the test. [Rosetta and Finder evidence](TESTING.md)
 
 ## Morph 0.4.0 build 8
 
