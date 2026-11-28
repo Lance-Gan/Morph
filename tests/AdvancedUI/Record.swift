@@ -83,6 +83,82 @@ private final class Movie: NSObject, SCRecordingOutputDelegate, @unchecked Senda
         print("Pressed the identified native preset disclosure for the generated image.")
     }
 
+    static func frame(_ element: AXUIElement) -> CGRect? {
+        var point = CGPoint.zero, size = CGSize.zero
+        guard let p = attribute(element, kAXPositionAttribute), CFGetTypeID(p) == AXValueGetTypeID(),
+              let s = attribute(element, kAXSizeAttribute), CFGetTypeID(s) == AXValueGetTypeID(),
+              AXValueGetValue(p as! AXValue, .cgPoint, &point), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: point, size: size)
+    }
+
+    // Finder and the standard panels can expose real user paths. Never enroll
+    // an untitled SCWindow on the strength of its process or dimensions alone.
+    static func captureWindows(_ shareable: [SCWindow], pid: pid_t, generated: Set<String>,
+                               mainID: CGWindowID? = nil, previous: Set<CGWindowID> = []) throws -> [SCWindow] {
+        func denied(_ reason: String) -> NSError {
+            NSError(domain: "Morph.QA.Recording", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
+        }
+        let ax = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(ax, 0.5)
+        let windows = attribute(ax, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        guard windows.count == 1, let workbench = windows.first,
+              attribute(workbench, kAXTitleAttribute) as? String == "Morph",
+              let bounds = frame(workbench) else { throw denied("A unique native workbench could not be identified") }
+        let owned = shareable.filter { $0.owningApplication?.processID == pid && $0.frame.width >= 350 && $0.frame.height >= 240 }
+        func sameFrame(_ candidate: CGRect, _ actual: CGRect) -> Bool {
+            abs(candidate.minX-actual.minX) <= 2 && abs(candidate.minY-actual.minY) <= 2 &&
+            abs(candidate.width-actual.width) <= 2 && abs(candidate.height-actual.height) <= 2
+        }
+        let main = owned.filter { $0.title == "Morph" && sameFrame($0.frame,bounds) }
+        guard main.count == 1, mainID == nil || main[0].windowID == mainID else { throw denied("Workbench bounds or identity changed") }
+        func children(_ node: AXUIElement) -> [AXUIElement] {
+            attribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+        }
+        // Only inspect common view containers, never an Open/Save panel's file list or sidebar.
+        func labels(_ node: AXUIElement) -> Set<String> {
+            var pending = [node], seen = Set<AXUIElement>(), names = Set<String>()
+            let containers = ["AXWindow","AXSheet","AXGroup","AXScrollArea","AXSplitGroup","AXTabGroup","AXRadioGroup"]
+            while let child = pending.popLast(), seen.count < 350 {
+                guard seen.insert(child).inserted else {continue}
+                let role = attribute(child,kAXRoleAttribute) as? String ?? ""
+                if containers.contains(role) {
+                    pending += children(child).filter { attribute($0,kAXRoleAttribute) as? String != kAXSheetRole }
+                } else if ["AXStaticText","AXButton","AXRadioButton"].contains(role) {
+                    for key in [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute] {
+                        if let value = attribute(child, key) as? String, generated.contains(value) ||
+                           ["Close file actions","Export","Export PowerPoint","Done","Activity","Options"].contains(value) { names.insert(value) }
+                    }
+                }
+            }
+            return names
+        }
+        let workbenchLabels = labels(workbench)
+        let sheets = children(workbench).filter { attribute($0,kAXRoleAttribute) as? String == kAXSheetRole }
+        guard sheets.count <= 1 else {throw denied("Unexpected attached dialogs")}
+        var result = main
+        if let sheet = sheets.first {
+            let items = labels(sheet)
+            let fileActions = !items.isDisjoint(with: generated) && items.contains("Close file actions") &&
+                (items.contains("Export") || items.contains("Export PowerPoint"))
+            let activity = items.isSuperset(of:["Activity","Options","Done"]) && !workbenchLabels.isDisjoint(with:generated)
+            guard fileActions || activity, let sheetBounds = frame(sheet) else {throw denied("The attached dialog is not a generated file action or Options sheet")}
+            let candidates = owned.filter { $0.windowID != main[0].windowID && sameFrame($0.frame,sheetBounds) }
+            guard candidates.count <= 1 else {throw denied("Multiple capture candidates match the native sheet")}
+            result += candidates
+        } else {
+            // Export temporarily shows progress before replacing the already proven
+            // workbench content with a receipt for the generated file.
+            guard mainID != nil || !workbenchLabels.isDisjoint(with:generated) else {throw denied("Workbench does not identify the generated fixture")}
+        }
+        // AX can detach a sheet a frame before WindowServer removes it. Exclude
+        // its old ID from the new filter during this transition.
+        let unrecognized = Set(owned.map(\.windowID)).subtracting(result.map(\.windowID))
+        guard unrecognized.isEmpty || (sheets.isEmpty && unrecognized.isSubset(of:previous)) else {
+            throw denied("A new auxiliary window could not be positively identified")
+        }
+        return result
+    }
+
     @available(macOS 15, *) static func main() async {
         do { try await run() }
         catch {
@@ -109,17 +185,19 @@ private final class Movie: NSObject, SCRecordingOutputDelegate, @unchecked Senda
             try expandImagePreset(in: app)
             return
         }
+        let sourceName = name == "editable-slides" ? "Coastal measurements.docx" : "Coastal contours.png"
+        let outputName = name == "editable-slides" ? "Coastal measurements.pptx" : "Coastal contours.jpg"
+        guard dir.resolvingSymlinksInPath().deletingLastPathComponent().path == FileManager.default.temporaryDirectory.resolvingSymlinksInPath().path,
+              try Data(contentsOf: dir.appendingPathComponent(sourceName)) == Data(contentsOf: URL(fileURLWithPath:"tests/fixtures/advanced/"+sourceName)) else {throw CocoaError(.fileReadNoPermission)}
+        let generated: Set<String> = [sourceName, outputName]
         let config = SCStreamConfiguration()
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+        config.includeChildWindows = false
         config.capturesAudio = false
         config.showsCursor = false
         config.captureResolution = .best
         let inventory = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-        func allowed(_ window: SCWindow) -> Bool {
-            window.owningApplication?.processID == pid && window.frame.width >= 350 && window.frame.height >= 240 &&
-                ["Morph", "", "Morph File Options"].contains(window.title ?? "")
-        }
-        let windows = inventory.windows.filter(allowed)
+        let windows = try captureWindows(inventory.windows,pid:pid,generated:generated)
         guard let main = windows.first(where: { $0.title == "Morph" }),
               let display = inventory.displays.first(where: { $0.frame.contains(CGPoint(x: main.frame.midX,y: main.frame.midY)) }) else {
             throw CocoaError(.fileNoSuchFile)
@@ -140,19 +218,36 @@ private final class Movie: NSObject, SCRecordingOutputDelegate, @unchecked Senda
         try await stream.startCapture()
         try Data().write(to: dir.appendingPathComponent(name + ".ready"))
         let finish = ContinuousClock.now + .seconds(70)
+        var unverifiedSince: ContinuousClock.Instant?
         repeat {
             try await Task.sleep(for: .milliseconds(100))
             let session = CGSessionCopyCurrentDictionary() as? [String: Any]
             guard !app.isTerminated, session?["kCGSSessionOnConsoleKey"] as? Bool == true,
                   session?["CGSSessionScreenIsLocked"] as? Bool != true else { break }
             let current = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            let eligible = current.windows.filter(allowed)
+            let eligible: [SCWindow]
+            do {
+                eligible = try captureWindows(current.windows, pid: pid, generated: generated,
+                                              mainID: main.windowID, previous: Set(visible))
+                unverifiedSince = nil
+            } catch {
+                // Core Animation and Accessibility publish sheet transitions asynchronously.
+                // Omit all auxiliary surfaces until the new sheet is positively identified.
+                let now = ContinuousClock.now
+                let start = unverifiedSince ?? now
+                unverifiedSince = start
+                guard now-start < .seconds(1),
+                      let proven = current.windows.first(where: { $0.windowID == main.windowID &&
+                          $0.owningApplication?.processID == pid && $0.title == "Morph" }) else { throw error }
+                eligible = [proven]
+            }
             if !eligible.isEmpty && eligible.map(\.windowID) != visible {
                 visible = eligible.map(\.windowID)
                 filter = SCContentFilter(display: display, including: eligible)
                 try await stream.updateContentFilter(filter)
             }
-            for photo in ["advanced-options","actual-preview","slide-outline","invalid-image-size","ring-preferences","ring-pinned-preset"] {
+            if unverifiedSince != nil { continue }
+            for photo in ["advanced-options","actual-preview","slide-outline","slide-preview","invalid-image-size","ring-preferences","ring-pinned-preset"] {
                 let file = dir.appendingPathComponent(photo + ".png")
                 if FileManager.default.fileExists(atPath: dir.appendingPathComponent(photo + ".requested").path),
                    !FileManager.default.fileExists(atPath: file.path) {

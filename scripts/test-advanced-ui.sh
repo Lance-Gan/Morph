@@ -7,6 +7,38 @@ qa="${TMPDIR:-/tmp}/morph-advanced-ui-$(id -u)"
 driver="$qa/driver"
 args=(-project "$driver/FinderDragUI.xcodeproj" -scheme FinderDragUI -destination 'platform=macOS' -derivedDataPath "$qa/Derived" -parallel-testing-enabled NO)
 case "${1:-build}" in
+native-media|native-slides|native-settings)
+    : "${MORPH_EXPECTED_APP:?Set the path to the installed Morph.app running with --morph-ephemeral-workflow}"
+    test -x "$MORPH_EXPECTED_APP/Contents/MacOS/Morph"
+    if [[ -n "${MORPH_EXPECTED_EXECUTABLE_SHA256:-}" ]]; then
+        actual=$(shasum -a 256 "$MORPH_EXPECTED_APP/Contents/MacOS/Morph" | cut -d' ' -f1)
+        [[ "$actual" == "$MORPH_EXPECTED_EXECUTABLE_SHA256" ]] || { echo "Installed executable digest differs."; exit 2; }
+    fi
+    base=${TMPDIR:-/tmp}
+    root=$(mktemp -d "${base%/}/Morph-Advanced-QA.XXXXXXXX")
+    scenario=${1#native-}
+    fixture="Coastal contours.png"
+    if [[ "$scenario" == slides ]]; then fixture="Coastal measurements.docx"; fi
+    cp "tests/fixtures/advanced/$fixture" "$root/$fixture"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors tests/AdvancedUI/Record.swift -o "$root/record"
+    xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors tests/AdvancedUI/NativeWorkbench.swift -o "$root/operate"
+    echo "Synthetic fixture and capture directory: $root"
+    "$root/operate" "$root" "$MORPH_EXPECTED_APP" "$scenario"
+    if [[ "$scenario" == slides ]]; then
+        /usr/bin/python3 - "$root/Coastal measurements.pptx" <<'PYTHON'
+import re, sys, zipfile
+from xml.etree import ElementTree
+with zipfile.ZipFile(sys.argv[1]) as deck:
+    assert deck.testzip() is None
+    assert sum(bool(re.fullmatch(r"ppt/slides/slide[0-9]+\.xml", n)) for n in deck.namelist()) == 5
+    first = ElementTree.fromstring(deck.read("ppt/slides/slide1.xml"))
+    ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    assert any(node.text == "Coastal field briefing" for node in first.iter(ns + "t"))
+    assert any(node.get("val") == "F9F7EF" for node in first.iter(ns + "srgbClr"))
+    print("Verified five slides, native first-title text and the selected Paper fill.")
+PYTHON
+    fi
+    ;;
 build)
     mkdir -p "$driver"
     ditto tests/FinderDragUI/FinderDragUI.xcodeproj "$driver/FinderDragUI.xcodeproj"
@@ -97,5 +129,5 @@ PYTHON
     fi
     exit "$status"
     ;;
-*) echo "Usage: scripts/test-advanced-ui.sh build|run" >&2; exit 2;;
+*) echo "Usage: scripts/test-advanced-ui.sh build|run|native-media|native-slides|native-settings" >&2; exit 2;;
 esac

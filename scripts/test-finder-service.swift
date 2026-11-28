@@ -194,6 +194,7 @@ import Vision
         let output = source.deletingPathExtension().appendingPathExtension("png")
         let bytes = try Data(contentsOf: URL(fileURLWithPath: "tests/fixtures/red-white-64x32.heic"))
         try bytes.write(to: source, options: .withoutOverwriting)
+        print("MORPH_FIXTURE_CREATED id=\(id)")
         let previous = NSWorkspace.shared.frontmostApplication
         let cleanup = FinderFixtureWindows([source], expected: bytes)
         defer {

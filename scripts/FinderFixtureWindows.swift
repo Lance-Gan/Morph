@@ -74,6 +74,7 @@ private final class CreatedFinderWindows {
     private let finder: NSRunningApplication
     private let application: AXUIElement
     private let originalWindows: Set<AXUIElement>
+    private let originalWindowNumbers: Set<CGWindowID>?
     private let created: CreatedFinderWindows
     private let observer: AXObserver
     private let previous: NSRunningApplication?
@@ -99,6 +100,9 @@ private final class CreatedFinderWindows {
         self.finder = finder
         self.application = application
         self.originalWindows = Set(windows)
+        self.originalWindowNumbers = Self.windowRows(finder.processIdentifier).map {
+            Set($0.compactMap { $0[kCGWindowNumber as String] as? CGWindowID })
+        }
         self.created = created
         self.observer = observer
         self.previous = NSWorkspace.shared.frontmostApplication
@@ -131,10 +135,39 @@ private final class CreatedFinderWindows {
         return ((url as NSURL).filePathURL ?? url).standardizedFileURL.resolvingSymlinksInPath()
     }
 
+    private static func windowRows(_ pid: pid_t) -> [[String: Any]]? {
+        (CGWindowListCopyWindowInfo(.optionAll, .zero) as? [[String: Any]])?.filter {
+            $0[kCGWindowOwnerPID as String] as? pid_t == pid
+        }
+    }
+
+    /// AppKit can deliver the new window before the AX observer's notification.
+    /// Match both its bounds and generated title to a WindowServer ID absent at entry.
+    private func newWindowNumber(_ window: AXUIElement) -> CGWindowID? {
+        guard !originalWindows.contains(window), let originalWindowNumbers,
+              let title = Self.get(window, kAXTitleAttribute) as? String,
+              fixtures.contains(where: { $0.folder.lastPathComponent == title }),
+              let position = Self.get(window, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
+              let size = Self.get(window, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID(),
+              let rows = Self.windowRows(finder.processIdentifier) else { return nil }
+        var origin = CGPoint.zero, extent = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &extent) else { return nil }
+        let matches = rows.compactMap { row -> CGWindowID? in
+            guard row[kCGWindowName as String] as? String == title,
+                  let bounds = row[kCGWindowBounds as String] as? [String: Any],
+                  CGRect(dictionaryRepresentation: bounds as CFDictionary) == CGRect(origin: origin, size: extent)
+            else { return nil }
+            return row[kCGWindowNumber as String] as? CGWindowID
+        }
+        guard matches.count == 1, let number = matches.first, !originalWindowNumbers.contains(number) else { return nil }
+        return number
+    }
+
     private func focusedWindow() -> AXUIElement? {
         guard Self.unlocked, finder.isActive, !finder.isHidden, !finder.isTerminated,
               let window = Self.element(Self.get(application, kAXFocusedWindowAttribute)),
-              created.windows.contains(window), !originalWindows.contains(window),
+              !originalWindows.contains(window), created.windows.contains(window) || newWindowNumber(window) != nil,
               Self.get(window, kAXSubroleAttribute) as? String == "AXStandardWindow",
               Self.get(window, kAXMinimizedAttribute) as? Bool == false else { return nil }
         return window
@@ -231,6 +264,21 @@ private final class CreatedFinderWindows {
             _ = previous.activate(options: [])
         }
         print("MORPH_FIXTURE_WINDOWS closed=\(closed) expected=\(fixtures.count)")
+        if closed < fixtures.count { reportRemainingFixtureWindows() }
+    }
+
+    /// Keep positive creation evidence if Finder changed focus before normal cleanup.
+    /// Only report our fixture and its unique on-screen window number.
+    private func reportRemainingFixtureWindows() {
+        guard Self.unlocked, !finder.isTerminated,
+              let live = Self.get(application, kAXWindowsAttribute) as? [AXUIElement]
+        else { return }
+        for window in live where !originalWindows.contains(window) {
+            guard let number = newWindowNumber(window), let title = Self.get(window, kAXTitleAttribute) as? String,
+                  let fixture = fixtures.first(where: { $0.folder.lastPathComponent == title }),
+                  fixture.isIntact, displays(fixture, in: window) else { continue }
+            print("MORPH_FIXTURE_WINDOW stillOpen=\(number) folder=\(title) newWindowServerID=true")
+        }
     }
 }
 
