@@ -301,8 +301,7 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
             panel.ignoresMouseEvents = true
             if wasKey { panel.orderFrontRegardless() }
         }
-        observedJob = id
-        activityChanged(model.jobs)
+        observeJob(id)
     }
 
     func observeExport(id: UUID, at point: CGPoint) {
@@ -310,6 +309,10 @@ final class InPlaceOverlay: NSObject, NSWindowDelegate {
         anchor = point
         originPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         display(at: point, keyboard: false)
+        observeJob(id)
+    }
+
+    func observeJob(_ id: UUID) {
         observedJob = id
         activityChanged(model.jobs)
     }

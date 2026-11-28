@@ -44,6 +44,12 @@ enum ConversionError: LocalizedError {
         case .locked: return "This PDF is protected. Choose an unlocked copy with copying allowed."
         case .encoding: return "The output could not be written. Check the destination folder and available space."
         case .validation: return "The exported file could not be verified. No copy was saved."
+        case .delivery(EACCES), .delivery(EPERM):
+            return "The destination folder denied write access. Check its permissions, then retry."
+        case .delivery(EROFS):
+            return "This volume is read-only. Choose a writable destination folder."
+        case .delivery(ENOSPC), .delivery(EDQUOT):
+            return "The destination has too little space for this copy. Free up space, then retry."
         case let .delivery(code):
             return "Could not save the copy (system error \(code)). Choose a writable destination folder."
         }

@@ -374,24 +374,25 @@ final class PanelModel: ObservableObject {
     private func completedItem(_ id: UUID, output: URL?, failure: String?) {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         worker = nil
-        if let output { jobs[index].outputs.append(output) }
-        if jobs[index].outputs.count == jobs[index].outputCount {
-            jobs[index].status = .completed
+        var job = jobs[index]
+        if let output { job.outputs.append(output) }
+        if job.outputs.count == job.outputCount {
+            job.status = .completed
         } else if shuttingDown {
-            jobs[index].status = .interrupted
-        } else if jobs[index].status == .cancelling || (output == nil && failure == nil) {
-            jobs[index].status = .cancelled
+            job.status = .interrupted
+        } else if job.status == .cancelling || (output == nil && failure == nil) {
+            job.status = .cancelled
         } else if let failure {
-            jobs[index].status = .failed
-            jobs[index].message = failure
+            job.status = .failed
+            job.message = failure
         } else {
-            jobs[index].status = .queued
+            job.status = .queued
         }
-        refreshSelection(jobs[index])
-        if !jobs[index].status.isPending {
-            jobs[index].finished = Date()
-            trimHistory()
-        }
+        if !job.status.isPending { job.finished = Date() }
+        // The in-place receipt consumes the first terminal snapshot, including its reason.
+        jobs[index] = job
+        refreshSelection(job)
+        if !job.status.isPending { trimHistory() }
         if persist(), let storeURL {
             try? FileManager.default.removeItem(at: WorkflowReceipt.url(for: storeURL))
         }

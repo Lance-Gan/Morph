@@ -1,8 +1,11 @@
+import AppKit
 import ConversionCore
 import CoreGraphics
 import Foundation
 import ImageIO
 import PDFKit
+import SwiftUI
+import Vision
 import XCTest
 @testable import MorphApp
 
@@ -372,6 +375,98 @@ final class WorkflowTests: XCTestCase {
         try await wait { model.phase == .done }
         XCTAssertEqual(model.outputs.count, 1)
         XCTAssertEqual(try Data(contentsOf: input), original)
+    }
+
+    func testPartiallyPublishedRingBatchRetriesOnlyRemainingFileAfterRelaunch() async throws {
+        let files = FileManager.default
+        let folder = try temporaryDirectory()
+        defer { try? files.removeItem(at: folder) }
+        let protected = folder.appendingPathComponent("Read only", isDirectory: true)
+        try files.createDirectory(at: protected, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: protected.path) }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/red-white-64x32.heic")
+        let original = try Data(contentsOf: fixture)
+        let inputs = [folder.appendingPathComponent("Morning.heic"), protected.appendingPathComponent("Harbor.heic")]
+        let outputs = inputs.map { $0.deletingPathExtension().appendingPathExtension("png") }
+        for input in inputs { try original.write(to: input, options: .withoutOverwriting) }
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: protected.path)
+
+        let journal = folder.appendingPathComponent("Workflow/session.json")
+        let first = PanelModel(storeURL: journal)
+        let overlay = InPlaceOverlay(model: first)
+        defer { overlay.dismiss() }
+        let id = try XCTUnwrap(first.enqueueOverlay(inputs, format: .png, scope: .images))
+        overlay.observeJob(id)
+        try await wait { first.jobs.first?.status == .failed }
+        let failed = try XCTUnwrap(first.jobs.first)
+        XCTAssertEqual(failed.outputCount, 2)
+        XCTAssertEqual(failed.outputs.map(\.path), [outputs[0].path])
+        XCTAssertTrue(failed.message.contains("Harbor.heic"))
+        XCTAssertTrue(failed.message.contains("denied write access"))
+        XCTAssertTrue(overlay.state.feedback == .failure)
+        XCTAssertFalse(overlay.state.compactReceipt)
+        XCTAssertEqual(overlay.state.message, "Saved 1 of 2. " + failed.message)
+        try verifyPartialReceipt(overlay.state, expected: "Saved 1 of 2. " + failed.message)
+        XCTAssertFalse(files.fileExists(atPath: outputs[1].path))
+        let publishedBytes = try Data(contentsOf: outputs[0])
+        let publishedInode = try XCTUnwrap(files.attributesOfItem(atPath: outputs[0].path)[.systemFileNumber] as? NSNumber)
+        await first.finishForTermination()
+
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: protected.path)
+        let reopened = PanelModel(storeURL: journal)
+        XCTAssertEqual(reopened.jobs.first?.id, id)
+        XCTAssertEqual(reopened.jobs.first?.status, .failed)
+        reopened.retry(id)
+        try await wait { reopened.jobs.first?.status == .completed }
+        XCTAssertEqual(reopened.jobs.count, 1)
+        XCTAssertEqual(reopened.jobs.first?.outputs.map(\.path), outputs.map(\.path))
+        XCTAssertEqual(try Data(contentsOf: outputs[0]), publishedBytes)
+        XCTAssertEqual(try files.attributesOfItem(atPath: outputs[0].path)[.systemFileNumber] as? NSNumber, publishedInode)
+        for (input, output) in zip(inputs, outputs) {
+            XCTAssertEqual(try Data(contentsOf: input), original)
+            let image = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+            XCTAssertEqual(CGImageSourceGetType(image) as String?, "public.png")
+            let raster = try XCTUnwrap(CGImageSourceCreateImageAtIndex(image, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary))
+            XCTAssertEqual(raster.width, 64)
+            XCTAssertEqual(raster.height, 32)
+            XCTAssertEqual(CGImageSourceGetStatusAtIndex(image, 0), .statusComplete)
+            let names = try files.contentsOfDirectory(atPath: input.deletingLastPathComponent().path)
+            XCTAssertEqual(names.filter { $0.hasSuffix(".png") }, [output.lastPathComponent])
+            XCTAssertFalse(names.contains { $0.hasPrefix(".morph-") })
+        }
+        await reopened.finishForTermination()
+        let saved = try WorkflowStore.load(journal)
+        XCTAssertEqual(saved.jobs.first?.status, .completed)
+        XCTAssertEqual(saved.jobs.first?.outputs.map(\.path), outputs.map(\.path))
+    }
+
+    private func verifyPartialReceipt(_ state: InPlaceRingState, expected: String) throws {
+        let directory = try ProcessInfo.processInfo.environment["MORPH_PARTIAL_CAPTURE_DIR"].map { path in
+            let url = URL(fileURLWithPath: path).appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            return url
+        }
+        func words(_ text: String) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+        for appearance in [ColorScheme.light, .dark] {
+            // A synchronous render of the real queue-driven warning, with a controlled solid accessibility surface.
+            let content = InPlaceRingContent(state: state, contrast: .init(solid: true, increased: true), reduceMotion: true)
+                .background(appearance == .light ? Color.white : .black).environment(\.colorScheme, appearance)
+            let renderer = ImageRenderer(content: content)
+            renderer.scale = 2
+            let image = try XCTUnwrap(renderer.cgImage)
+            if let directory {
+                let name = appearance == .light ? "partial-save-light.png" : "partial-save-dark.png"
+                let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+                try data.write(to: directory.appendingPathComponent(name), options: .withoutOverwriting)
+            }
+            let request = VNRecognizeTextRequest()
+            request.recognitionLanguages = ["en-US"]
+            request.usesLanguageCorrection = false
+            try VNImageRequestHandler(cgImage: image).perform([request])
+            let visible = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+            XCTAssertTrue(words(visible).contains(words(expected)), "The complete warning must fit in \(appearance): \(visible)")
+        }
     }
 
     func testUnreadableJournalIsPreserved() throws {

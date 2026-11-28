@@ -42,13 +42,10 @@ public enum LocalFileIO {
             throw ConversionError.delivery(EINVAL)
         }
         var folder = stat()
-        guard lstat(directory.path, &folder) == 0, folder.st_mode & S_IFMT == S_IFDIR else {
-            throw ConversionError.delivery(ENOTDIR)
-        }
+        guard lstat(directory.path, &folder) == 0 else { throw ConversionError.delivery(errno) }
+        guard folder.st_mode & S_IFMT == S_IFDIR else { throw ConversionError.delivery(ENOTDIR) }
         let scratch = directory.appendingPathComponent(".morph-\(UUID().uuidString)", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        } catch { throw ConversionError.encoding }
+        guard mkdir(scratch.path, 0o700) == 0 else { throw ConversionError.delivery(errno) }
         defer { try? FileManager.default.removeItem(at: scratch) }
         let staged = scratch.appendingPathComponent("render." + fileExtension)
         try writeAndValidate(staged)
