@@ -92,7 +92,8 @@ import Darwin
 
     static func run() throws {
         let fm = FileManager.default, env = ProcessInfo.processInfo.environment
-        guard unlocked, AXIsProcessTrusted(), CGPreflightPostEventAccess(),
+        let accessibilitySelection = env["MORPH_DESKTOP_SELECTION_TEST"] == "desktop-select-ax"
+        guard unlocked, AXIsProcessTrusted(), accessibilitySelection || CGPreflightPostEventAccess(),
               let path = env["MORPH_EXPECTED_APP"], let handoff = env["MORPH_DESKTOP_HARNESS_DIR"],
               let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
             throw Check.unavailable("Requires an unlocked console, existing input permission and the window-restoration driver.")
@@ -148,6 +149,35 @@ import Darwin
             found = item
             return true
         }), let icon = found else { throw Check.unavailable("The new fixture icon was not uniquely identified.") }
+        func selectedFixture() -> Bool {
+            guard let items = selection(), items.count == 1, let single = items.first else { return false }
+            return CFEqual(icon, single) && attribute(icon, kAXSelectedAttribute) as? Bool == true
+        }
+        func removeAndCheckSelection() throws {
+            guard originalIntact(), !fm.fileExists(atPath: output.path), unlink(file.path) == 0 else {
+                throw Check.failed("The original or the neighboring-file check failed.")
+            }
+            removed = true
+            guard wait(3, for: { selection()?.isEmpty == true }) else { throw Check.failed("The desktop selection did not return to empty.") }
+        }
+        if accessibilitySelection {
+            guard unlocked, selection()?.isEmpty == true else { throw Check.unavailable("The desktop selection changed.") }
+            var writable = DarwinBoolean(false)
+            let selected = kAXSelectedAttribute as CFString
+            let children = kAXSelectedChildrenAttribute as CFString
+            let result: AXError
+            if AXUIElementIsAttributeSettable(icon, selected, &writable) == .success && writable.boolValue {
+                result = AXUIElementSetAttributeValue(icon, selected, kCFBooleanTrue)
+            } else if AXUIElementIsAttributeSettable(group, children, &writable) == .success && writable.boolValue {
+                result = AXUIElementSetAttributeValue(group, children, [icon] as CFArray)
+            } else { throw Check.unavailable("Finder exposes no writable native selection for the generated desktop item.") }
+            guard result == .success, wait(3, for: selectedFixture), !morph.isActive else {
+                throw Check.failed("Finder did not confirm the exact generated desktop selection.")
+            }
+            try removeAndCheckSelection()
+            print("MORPH_DESKTOP_SELECTION_AX selectedExactIcon=true morphStayedInBackground=true originalPreserved=true finalSelectionEmpty=true")
+            return
+        }
         // Finder can publish the accessibility node before it finishes arranging the desktop grid.
         var candidate: CGRect?, stableSince = ProcessInfo.processInfo.systemUptime
         guard wait(4, for: {
@@ -169,10 +199,6 @@ import Darwin
             }
         }
         try click(at: point, button: .left)
-        func selectedFixture() -> Bool {
-            guard let items = selection(), items.count == 1, let single = items.first else { return false }
-            return CFEqual(icon, single) && attribute(icon, kAXSelectedAttribute) as? Bool == true
-        }
         guard wait(3, for: { finder.isActive && selectedFixture() }) else { throw Check.failed("Finder did not select the fixture.") }
         guard desktopHit(icon, at: point, finder: finder.processIdentifier), !menuVisible(near: frame, finder: finder.processIdentifier)
         else { throw Check.unavailable("Desktop ownership changed before the secondary click.") }
@@ -184,11 +210,9 @@ import Darwin
         }
         dismissMenu()
         guard wait(2, for: { !menuVisible(near: frame, finder: finder.processIdentifier) }), finder.isActive, !morph.isActive,
-              selectedFixture(), originalIntact(), !fm.fileExists(atPath: output.path) else { throw Check.failed("Menu dismissal or original-file check failed.") }
+              selectedFixture() else { throw Check.failed("Menu dismissal or selection check failed.") }
         needsDismiss = false
-        guard unlink(file.path) == 0 else { throw Check.failed("The generated HEIC could not be removed.") }
-        removed = true
-        guard wait(3, for: { selection()?.isEmpty == true }) else { throw Check.failed("The desktop selection did not return to empty.") }
+        try removeAndCheckSelection()
         print("MORPH_DESKTOP_CONTEXT selectedExactIcon=true finderMenu=true dismissed=true finderFront=true originalPreserved=true finalSelectionEmpty=true")
     }
 

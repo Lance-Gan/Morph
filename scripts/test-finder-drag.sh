@@ -40,9 +40,10 @@ case "${1:-build}" in
     export MORPH_REQUIRE_FINDER_FILM=1
     exec scripts/test-finder-drag.sh "$2"
     ;;
-  desktop-context)
+  desktop-context|desktop-select-ax)
     : "${MORPH_EXPECTED_APP:?Set MORPH_EXPECTED_APP to the running Morph.app under test}"
     scripts/test-finder-drag.sh check-session
+    export MORPH_DESKTOP_SELECTION_TEST="$1"
     context_tools=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Desktop-Context.XXXXXXXX")
     xcrun swiftc -parse-as-library -swift-version 6 -warnings-as-errors scripts/test-desktop-context.swift -o "$context_tools/context"
     xcrun swiftc -parse-as-library scripts/test-visible-desktop.swift -o "$context_tools/uncover"
@@ -259,5 +260,5 @@ case "${1:-build}" in
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|native-film {run|dwell|cancel}|check-session|run|desktop|desktop-film|desktop-context|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|native-film {run|dwell|cancel}|check-session|run|desktop|desktop-film|desktop-context|desktop-select-ax|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
 esac
