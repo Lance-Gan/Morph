@@ -128,17 +128,22 @@ import Darwin
                 }
             }
         }
-        var didCheckRegion = false
-        func uncoverGeneratedIcon() {
-            guard unlockedConsole, !didCheckRegion,
-                  let staging = try? String(contentsOf: harness.appendingPathComponent("staging"), encoding: .utf8)
+        func generatedIconFrame() -> CGRect? {
+            if let data = try? Data(contentsOf: harness.appendingPathComponent("fixture-frame")),
+               let frame = try? JSONDecoder().decode(CGRect.self, from: data) { return frame }
+            guard let staging = try? String(contentsOf: harness.appendingPathComponent("staging"), encoding: .utf8)
                     .trimmingCharacters(in: .whitespacesAndNewlines), !staging.isEmpty,
                   let log = try? String(contentsOf: URL(fileURLWithPath: staging).appendingPathComponent("xcodebuild.log"), encoding: .utf8),
-                  let match = log.range(of: #"MORPH_DESKTOP_CHECK frame=\(([-0-9., ]+)\)"#, options: .regularExpression) else { return }
+                  let match = log.range(of: #"MORPH_DESKTOP_CHECK frame=\(([-0-9., ]+)\)"#, options: .regularExpression) else { return nil }
             let values = log[match].split(separator: "(").last?.dropLast().split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } ?? []
-            guard values.count == 4, values[2] > 0, values[3] > 0 else { return }
+            guard values.count == 4 else { return nil }
+            return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
+        var didCheckRegion = false
+        func uncoverGeneratedIcon() {
+            guard unlockedConsole, !didCheckRegion, let icon = generatedIconFrame(),
+                  icon.width > 0, icon.height > 0 else { return }
             didCheckRegion = true
-            let icon = CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
             let rect = icon.insetBy(dx: -150, dy: -96).offsetBy(dx: 40, dy: 15)
             let info = CGWindowListCopyWindowInfo(.optionOnScreenOnly, .zero) as? [[String: Any]] ?? []
             var pids = Set<pid_t>()
@@ -159,6 +164,7 @@ import Darwin
                     }
                 }
             }
+            try? Data().write(to: harness.appendingPathComponent("uncovered"))
             print("MORPH_DESKTOP_SETUP temporarilyHidden=\(hidden.count) coveringFinderMinimized=\(minimizedFinder.count) testWindowsMoved=\(movedMorphWindows.count) coveredFixtureRegion=true")
         }
         let test = Process()
@@ -218,8 +224,12 @@ import Darwin
             var env = ProcessInfo.processInfo.environment
             env["MORPH_DESKTOP_HARNESS_DIR"] = harness.path
             test.environment = env
-            test.executableURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/test-finder-drag.sh")
-            test.arguments = ["desktop"]
+            if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--context" {
+                test.executableURL = URL(fileURLWithPath: CommandLine.arguments[2])
+            } else {
+                test.executableURL = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("scripts/test-finder-drag.sh")
+                test.arguments = ["desktop"]
+            }
             try test.run()
             while test.isRunning { uncoverGeneratedIcon(); RunLoop.current.run(until: .now.addingTimeInterval(0.10)) }
             result = test.terminationStatus

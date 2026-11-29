@@ -1,5 +1,11 @@
 # Finder gestures in Morph 0.4
 
+## Physical Desktop selection on November 29
+
+Run `scripts/test-finder-drag.sh desktop-context` with `MORPH_EXPECTED_APP` pointing to the single running installation. This check targets a freshly created desktop HEIC while Morph is resident. It starts with an empty desktop selection, identifies only the new icon in Finder's desktop accessibility group, and checks both WindowServer ownership and the system-wide accessibility hit before a click. The intended assertions are exclusive selection, Finder’s own nearby context menu, Esc dismissal, original bytes and inode, removal of the generated file and restoration of the original selection and windows. File contents never pass to Morph during this check.
+
+On the unlocked M4, the installed Build 10 was present and Finder exposed the new icon. At its reported midpoint, WindowServer returned a Finder surface at level 3 and the system-wide hit was a different accessibility image. The operator stopped before clicking. It removed the generated HEIC, restored the foreground application and recorded zero missing or moved windows. A separate XCTest attempt timed out while initializing automation mode. The native driver now waits for the new icon's frame to settle. Its next preflight found the screen locked and exited 77 before creating a fixture. Direct desktop selection and context-menu dismissal remain open on this build. Local logs are `build/evidence/v04/build10-reviewed/desktop-native.ynx3qbib/run.log` and `desktop-native.a6kd2e5b/run.log` alongside it. The independent folder-access decision that stopped desktop conversion is recorded in [Blockers](BLOCKERS.md).
+
 ## Finder focus during a drag
 
 In build 6, two warm runs and a cold installed Finder run reached PNG but failed to produce it. A same-session control against build 5 produced the decoded PNG and retained Finder. A diagnostic of build 6 showed the source still dragging when Morph became frontmost. In one trial AppKit's final callback arrived after dismissal. In another, the PNG was published but Finder lost focus. Neither result satisfied the in-place requirement.
