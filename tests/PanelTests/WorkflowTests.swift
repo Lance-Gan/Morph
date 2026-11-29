@@ -377,6 +377,58 @@ final class WorkflowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: input), original)
     }
 
+    func testAdvancedExportToAnotherFolderWhileSourceFolderRemainsReadOnly() async throws {
+        let files = FileManager.default
+        let root = try temporaryDirectory()
+        defer { try? files.removeItem(at: root) }
+        let sourceFolder = root.appendingPathComponent("Read only", isDirectory: true)
+        let destination = root.appendingPathComponent("Exports", isDirectory: true)
+        for folder in [sourceFolder, destination] {
+            try files.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        }
+        let source = sourceFolder.appendingPathComponent("Harbor.heic")
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("fixtures/red-white-64x32.heic")
+        let original = try Data(contentsOf: fixture)
+        try original.write(to: source, options: .withoutOverwriting)
+        let existing = destination.appendingPathComponent("Harbor.jpg")
+        let sentinel = Data("existing file".utf8)
+        try sentinel.write(to: existing, options: .withoutOverwriting)
+        try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: sourceFolder.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sourceFolder.path) }
+
+        let model = PanelModel()
+        let ring = InPlaceOverlay(model: model)
+        defer { ring.dismiss() }
+        let first = try XCTUnwrap(model.enqueueOverlay([source], format: .jpeg, scope: .images))
+        ring.observeJob(first)
+        try await wait { model.jobs.first?.status == .failed }
+        XCTAssertTrue(ring.state.message?.contains("denied write access") == true)
+        XCTAssertTrue(model.jobs[0].outputs.isEmpty)
+
+        let recipe = MediaRecipe(mode: .individual, encoding: .jpeg)
+        let preview = try MediaEngine().preview([source], recipe: recipe, index: 0)
+        let second = try XCTUnwrap(model.enqueueMedia([source], recipe: recipe, directory: destination))
+        ring.observeJob(second)
+        try await wait { model.jobs.last?.status == .completed }
+        let output = try XCTUnwrap(ring.state.outputs.first)
+        XCTAssertEqual(output.path, destination.appendingPathComponent("Harbor (2).jpg").path)
+        let jpeg = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetType(jpeg) as String?, "public.jpeg")
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(jpeg, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary))
+        XCTAssertEqual(CGImageSourceGetStatusAtIndex(jpeg, 0), .statusComplete)
+        XCTAssertEqual(image.width, 64)
+        XCTAssertEqual(image.height, 32)
+        XCTAssertEqual(try Data(contentsOf: output).count, preview.byteCount)
+        XCTAssertEqual(try Data(contentsOf: existing), sentinel)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: sourceFolder.path), ["Harbor.heic"])
+        XCTAssertEqual(Set(try files.contentsOfDirectory(atPath: destination.path)), ["Harbor.jpg", "Harbor (2).jpg"])
+        XCTAssertEqual(try files.attributesOfItem(atPath: sourceFolder.path)[.posixPermissions] as? NSNumber, 0o500)
+        XCTAssertNil(model.outputDirectory)
+        XCTAssertEqual(model.jobs.map(\.status), [.failed, .completed])
+    }
+
     func testPartiallyPublishedRingBatchRetriesOnlyRemainingFileAfterRelaunch() async throws {
         let files = FileManager.default
         let folder = try temporaryDirectory()

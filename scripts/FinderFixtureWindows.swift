@@ -188,33 +188,50 @@ private final class CreatedFinderWindows {
         return false
     }
 
-    // Finder omits AXTabGroup entirely when a window has a single hidden tab.
-    // Read the focused fixture window's native commands without invoking any of them.
-    private func hiddenSingleTab(_ window: AXUIElement) -> Bool {
-        guard let bar = Self.element(Self.get(application, kAXMenuBarAttribute)) else { return false }
-        func commands(_ title: String, _ names: Set<String>) -> [String: (enabled: Bool, key: String)] {
-            guard focusedWindow() == window,
-                  let menus = Self.get(bar, kAXChildrenAttribute) as? [AXUIElement],
-                  let item = menus.first(where: { Self.get($0, kAXTitleAttribute) as? String == title }),
-                  AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else { return [:] }
-            Thread.sleep(forTimeInterval: 0.06)
-            let submenu = (Self.get(item, kAXChildrenAttribute) as? [AXUIElement])?.first
-            defer { _ = AXUIElementPerformAction(submenu ?? item, kAXCancelAction as CFString) }
-            guard let menu = submenu else { return [:] }
-            var result: [String: (Bool, String)] = [:]
-            for item in Self.get(menu, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
-                guard let name = Self.get(item, kAXTitleAttribute) as? String, names.contains(name),
-                      let enabled = Self.get(item, kAXEnabledAttribute) as? Bool else { continue }
-                guard result[name] == nil else { return [:] }
-                result[name] = (enabled, (Self.get(item, kAXMenuItemCmdCharAttribute) as? String ?? "").lowercased())
-            }
-            return result
+    /// Finder can open a selected file's parent behind the foreground app. Only
+    /// raise a newly created window if its contents still identify our fixture.
+    func raiseGeneratedWindow(for source: URL) -> Bool {
+        let url = source.standardizedFileURL.resolvingSymlinksInPath()
+        guard Self.unlocked, !finder.isTerminated,
+              let fixture = fixtures.first(where: { $0.source.path == url.path }), fixture.isIntact,
+              let windows = Self.get(application, kAXWindowsAttribute) as? [AXUIElement],
+              let front = NSWorkspace.shared.frontmostApplication, front == finder || front == previous else { return false }
+        let matches = windows.filter { window in
+            !originalWindows.contains(window) && Self.get(window, kAXTitleAttribute) as? String == fixture.folder.lastPathComponent &&
+                Self.get(window, kAXMinimizedAttribute) as? Bool == false && newWindowNumber(window) != nil &&
+                displays(fixture, in: window)
         }
-        guard commands("View", ["Show Tab Bar"])["Show Tab Bar"]?.enabled == true else { return false }
+        guard matches.count == 1, let window = matches.first else { return false }
+        if !finder.isActive, !finder.activate(options: []) { return false }
+        return AXUIElementPerformAction(window, kAXRaiseAction as CFString) == .success
+    }
+
+    private func commands(in window: AXUIElement, menu title: String, named names: Set<String>) -> [String: (enabled: Bool, key: String)] {
+        guard focusedWindow() == window, let bar = Self.element(Self.get(application, kAXMenuBarAttribute)),
+              let menus = Self.get(bar, kAXChildrenAttribute) as? [AXUIElement],
+              let item = menus.first(where: { Self.get($0, kAXTitleAttribute) as? String == title }),
+              AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else { return [:] }
+        Thread.sleep(forTimeInterval: 0.06)
+        let submenu = (Self.get(item, kAXChildrenAttribute) as? [AXUIElement])?.first
+        defer { _ = AXUIElementPerformAction(submenu ?? item, kAXCancelAction as CFString) }
+        guard let menu = submenu else { return [:] }
+        var result: [String: (Bool, String)] = [:]
+        for item in Self.get(menu, kAXChildrenAttribute) as? [AXUIElement] ?? [] {
+            guard let name = Self.get(item, kAXTitleAttribute) as? String, names.contains(name),
+                  let enabled = Self.get(item, kAXEnabledAttribute) as? Bool else { continue }
+            guard result[name] == nil else { return [:] }
+            result[name] = (enabled, (Self.get(item, kAXMenuItemCmdCharAttribute) as? String ?? "").lowercased())
+        }
+        return result
+    }
+
+    // Finder omits AXTabGroup entirely when a window has a single hidden tab.
+    private func hiddenSingleTab(_ window: AXUIElement) -> Bool {
+        guard commands(in: window, menu: "View", named: ["Show Tab Bar"])["Show Tab Bar"]?.enabled == true else { return false }
         let tabCommands: Set<String> = ["Show Previous Tab", "Show Next Tab", "Move Tab to New Window"]
-        let tabs = commands("Window", tabCommands)
+        let tabs = commands(in: window, menu: "Window", named: tabCommands)
         guard tabCommands.allSatisfy({ tabs[$0]?.enabled == false }) else { return false }
-        let file = commands("File", ["Close Window", "Close Tab"])
+        let file = commands(in: window, menu: "File", named: ["Close Window", "Close Tab"])
         return file["Close Window"]?.enabled == true && file["Close Window"]?.key == "w" && file["Close Tab"]?.enabled != true
     }
 
@@ -244,10 +261,22 @@ private final class CreatedFinderWindows {
 
     func finish() {
         var closed = 0
-        for _ in fixtures {
-            guard let window = focusedWindow(), let title = Self.get(window, kAXTitleAttribute) as? String,
-                  let fixture = fixtures.first(where: { $0.folder.lastPathComponent == title }),
-                  fixture.isIntact, displays(fixture, in: window), singleTab(window),
+        for fixture in fixtures {
+            func focusedFixture() -> AXUIElement? {
+                guard let window = focusedWindow(), Self.get(window, kAXTitleAttribute) as? String == fixture.folder.lastPathComponent,
+                      fixture.isIntact, displays(fixture, in: window) else { return nil }
+                return window
+            }
+            if focusedFixture() == nil {
+                guard raiseGeneratedWindow(for: fixture.source) else { continue }
+                let deadline = Date().addingTimeInterval(1.2)
+                while Self.unlocked, Date() < deadline, focusedFixture() == nil {
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                }
+            }
+            guard let window = focusedFixture(), singleTab(window) else { continue }
+            let history = commands(in: window, menu: "Go", named: ["Back", "Forward"])
+            guard history["Back"]?.enabled == false, history["Forward"]?.enabled == false,
                   let button = Self.element(Self.get(window, kAXCloseButtonAttribute)),
                   Self.get(button, kAXSubroleAttribute) as? String == "AXCloseButton",
                   Self.get(button, kAXEnabledAttribute) as? Bool == true,

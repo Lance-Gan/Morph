@@ -2,6 +2,8 @@
 
 ## Build 10 on the M4 Mac
 
+Under Rosetta, the Intel test executable delivered 180 JPEGs in 45 paced batches over 95.988 seconds. Between batches it held five open descriptors. Resident memory went from 34.0 MiB to 27.1 MiB and peaked at 34.5 MiB. After the last batch it consumed 0.0120 CPU seconds over 3.060 idle seconds. In the separate fast workload the same process delivered 384 JPEGs in 1.401 seconds. These timings came from the translated x86_64 Release process on an M4. [Verified suite and reproduction](TESTING.md)
+
 The Release test window took a median of 11.7 ms to activate a warm JPEG target across 12 selections. The first activation took 71.3 ms. Across 407 display-link intervals the median was 8.33 ms, p95 was 9.12 ms and the longest was 39.61 ms. These figures describe the test window on one display. [Field recordings](V04_VISUAL_QA.md)
 
 The queue completed 45 paced batches and 180 deliveries in 95.101 s. The open-descriptor count stayed at five between batches. Idle RSS was 43.7 MiB after the first batch, peaked at 45.4 MiB and ended at 30.6 MiB. The process used 0.0051 CPU seconds in its final 3.046-second idle interval. The separate installed test with a 161-file native drag verified every PNG. The longer sleep and wake observation below used build 8. [Release and installed-batch checks](TESTING.md)

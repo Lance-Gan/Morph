@@ -205,6 +205,7 @@ import Vision
         }
         NSWorkspace.shared.activateFileViewerSelecting([source])
         let axFinder = AXUIElementCreateApplication(finder.processIdentifier)
+        AXUIElementSetMessagingTimeout(axFinder, 0.6)
         func fixtureIsSelected() -> Bool {
             guard unlocked(), finder.isActive, let window = attribute(axFinder, kAXFocusedWindowAttribute),
                   CFGetTypeID(window) == AXUIElementGetTypeID() else { return false }
@@ -212,7 +213,12 @@ import Vision
             return attribute(element, kAXTitleAttribute) as? String == folder.lastPathComponent &&
                 containsSelection(element, name: source.lastPathComponent)
         }
-        guard wait(8, for: fixtureIsSelected) else { throw Failure("Generated Finder selection was not confirmed. No shortcut issued.") }
+        if !wait(2, for: fixtureIsSelected) {
+            guard wait(4, for: { fixtureIsSelected() || cleanup?.raiseGeneratedWindow(for: source) == true }),
+                  wait(3, for: fixtureIsSelected) else {
+                throw Failure("Generated Finder selection was not confirmed. No shortcut issued.")
+            }
+        }
         let evidence = FileManager.default.temporaryDirectory.appendingPathComponent("Morph-Service-Capture." + id)
         if exportInPlace { try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: false) }
         let originalPointer = CGEvent(source: nil)?.location

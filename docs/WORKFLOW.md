@@ -1,6 +1,6 @@
 # Converting with Morph
 
-In Finder, drag one or more files and hold **Shift** to open the ring beside the pointer. Release on the desired format. With files already selected, **⇧⌘M** opens the same ring for keyboard input. Morph offers formats supported by the whole selection and saves each verified copy beside its source by default. You can start another batch while the first runs. Click the Morph menu bar icon, then **Activity**, to review jobs and reveal saved files. [Watch the Finder gesture](evidence/v04/build9/finder/A-shift-drag.mp4)
+In Finder, drag one or more files and hold **Shift** to open the ring beside the pointer. Release on the desired format. For a keyboard selection, **Show Morph Ring** is in Finder’s Services menu. Its default shortcut is **⇧⌘M**. Morph offers formats supported by the whole selection and saves each verified copy beside its source by default. You can start another batch while the first runs. Click the Morph menu bar icon, then **Activity**, to review jobs and reveal saved files. [Watch the build 10 Finder gesture](evidence/v04/build10/finder/A-shift-drag.mp4) · [Keyboard setup](FINDER_SHORTCUT.md)
 
 ## Queue controls
 
@@ -11,6 +11,8 @@ In Finder, drag one or more files and hold **Shift** to open the ring beside the
 - **Clear finished activity** removes records belonging to finished, failed, cancelled and interrupted jobs. Queued jobs, running jobs and exported files are preserved.
 
 For example, drag `Morning.heic` and `Harbor.heic` together and choose **PNG**. If the first folder accepts new files and the second is read-only, `Morning.png` is already saved. The failure identifies `Harbor.heic`. Once its destination is writable, open **Activity**, find the batch and choose **Retry remaining**. Morph creates `Harbor.png` and keeps the first copy in place. The job can also be resumed this way after reopening Morph.
+
+If `Harbor.heic` is readable and its folder must stay read-only, select just that file in Finder. Open the ring, choose **Advanced**, select JPEG and use **Choose…** beside the output folder. Select a writable folder, then choose **Preview result** and **Export**. This creates a new export with its own destination. If that folder already contains `Harbor.jpg`, Morph creates `Harbor (2).jpg`. Your usual destination and the earlier copy stay intact. [Tested recovery example](TESTING.md)
 
 ## Output settings and presets
 

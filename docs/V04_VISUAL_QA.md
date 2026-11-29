@@ -1,5 +1,15 @@
 # Morph 0.4 visual and interaction checks
 
+## One Finder drag across two releases
+
+Both 720 × 348 frames show the same stage of a Shift-drag on a generated HEIC with the pointer over PNG.
+
+| Morph 0.3 build 3 | Morph 0.4 build 10 |
+| --- | --- |
+| ![The earlier Finder ring repeats the thumbnail and filename at its center and outlines the PNG petal.](evidence/v03/finder/finder-drop.png) | ![The current Finder ring highlights PNG in blue, leaves the dragged Finder thumbnail visible and puts Cancel in its center.](evidence/v04/build10/finder/png-hover.png) |
+
+In 0.3 the center repeats the filename over Finder's own selection. In 0.4 the × identifies the cancel target, the input thumbnail stays visible and **Advanced** is available below the formats. Shortcuts appear for keyboard invocation. Each recorded drag produced a decoded PNG beside its unchanged original. [0.3 recording](evidence/v03/finder/shift-drag-to-png.mp4) · [0.4 recording](evidence/v04/build10/finder/A-shift-drag.mp4)
+
 ## Build 10 partial-save warning
 
 The two stills below came from an actual failed export of `Harbor.heic` after `Morning.png` was saved. The test attached the production ring observer to that job, then rendered its SwiftUI state synchronously on light and dark solid accessibility surfaces. Both 720 × 640 images show a warning triangle, the count, the filename and the permission explanation. Vision read through the final word “retry” in both. Only the EXIF chunk was removed from the shared PNGs. These images measure text fit and contrast. A separate run captured the installed glass panel after the same failure and pressed **Retry remaining** in the Activity sheet. That action completed both files while preserving the first publication. [Installed glass warning](evidence/v04/build10/receipt/installed-partial-save.png) [Light](evidence/v04/build10/receipt/partial-save-light.png) · [Dark](evidence/v04/build10/receipt/partial-save-dark.png) · [File and queue checks](TESTING.md)

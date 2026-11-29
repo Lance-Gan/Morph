@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 · Build 10
+
+* If a batch saves one file and then fails, its first warning includes the saved count, the failing filename and the reason. Activity’s **Retry remaining** resumes with the next unsaved file.
+* The local development build now keeps a verified, signed application outside temporary Xcode storage. [Installation](docs/INSTALL_QA.md)
+
+## 0.4.0 · Builds 8 and 9
+
+* The ring describes how to act on each format. A drag offers “Release here to convert.” A Finder keyboard invocation announces the number for that format. Build 9 keeps that information available to accessibility clients when visual hints are turned off.
+* With Reduce Motion enabled, a completed export immediately shows its check and filename. The saved-file menu can copy a batch of published file URLs together. [Interaction evidence](docs/V04_VISUAL_QA.md)
+
 ## 0.4.0 · Build 7
 
 * During a file drag, the floating ring lets AppKit direct drag events to its panel while Finder keeps foreground focus. After the drop, the progress and saved-file receipt stay passive.

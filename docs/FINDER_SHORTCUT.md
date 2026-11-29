@@ -6,6 +6,8 @@ Select one or more files in Finder. Leave the pointer beside the selection and p
 
 ## Change the Services shortcut
 
+Install the copy you intend to use in **Applications** or in your account’s **Applications** folder, then open it once. In the build 10 field check, launching a temporary QA copy by its path left a build 4 copy listed as the file service. Placing build 10 in the account’s Applications folder let macOS select that installation automatically. [Installation and service identity](INSTALL_QA.md) · [Apple’s application registration guide](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCConcepts/LSCConcepts.html)
+
 Open **System Settings → Keyboard → Keyboard Shortcuts → Services**, find **Show Morph Ring**, and set your preferred combination. If the command is missing, launch the local Morph.app once and check the Services list. Finder or a previously installed service may already use a shortcut. The menu displays the effective assignment. Apple's recommended service declaration accepts a single character, with uppercase M requesting Shift and Command. [Apple Services Properties](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/SysServices/Articles/properties.html) · [Apple's keyboard shortcuts](https://support.apple.com/en-us/102650)
 
 ## Selection, permission and cancellation
