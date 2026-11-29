@@ -1,8 +1,6 @@
 // User-session regression for a real write failure after the first successful publication.
 import AppKit
 import Darwin
-import ScreenCaptureKit
-import Vision
 
 @MainActor enum PartialBatchCheck {
     static func readOnlyDestination(in folder: URL) throws -> FileHandle {
@@ -24,7 +22,9 @@ import Vision
         }
         let capture = folder.appendingPathComponent("Capture", isDirectory: true)
         try files.createDirectory(at: capture, withIntermediateDirectories: false)
-        try await captureWarning(app: app, sender: sender, ring: ring, to: capture.appendingPathComponent("partial-save.png"))
+        try await NativeDragTarget.captureWarning(app: app, sender: sender, ring: ring,
+                                                  terms: ["Saved 1 of 2", "Harbor.heic", "write access"],
+                                                  to: capture.appendingPathComponent("partial-save.png"))
         let first = outputs[0], second = outputs[1]
         guard BatchDragCheck.isFixturePNG(first), !files.fileExists(atPath: second.path),
               sender.isActive, NativeDragTarget.window(pid: app.processIdentifier, name: "Morph") == nil else {
@@ -65,43 +65,6 @@ import Vision
         }
         try await press("Done", in: app)
         print("Retry remaining: 2 of 2 saved. Both PNGs decoded. First inode and bytes unchanged, no duplicate or staging file.")
-    }
-
-    private static func captureWarning(app: NSRunningApplication, sender: NSRunningApplication, ring: CGWindowID,
-                                       to destination: URL) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
-        var lastText = ""
-        repeat {
-            guard NativeDragTarget.unlocked(), sender.isActive, !app.isTerminated else {
-                throw NativeDragError("Originating app or session changed before the receipt.")
-            }
-            let share = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
-            if let panel = share.windows.first(where: {
-                $0.windowID == ring && $0.owningApplication?.processID == app.processIdentifier && $0.title == "Morph File Actions"
-            }) {
-                let config = SCStreamConfiguration()
-                config.width = Int(panel.frame.width) * 2
-                config.height = Int(panel.frame.height) * 2
-                config.ignoreShadowsSingleWindow = true
-                config.showsCursor = false
-                let frame = try await SCScreenshotManager.captureImage(contentFilter: .init(desktopIndependentWindow: panel), configuration: config)
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                request.usesLanguageCorrection = false
-                try VNImageRequestHandler(cgImage: frame).perform([request])
-                lastText = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
-                if lastText.contains("Saved 1 of 2"), lastText.contains("Harbor.heic"), lastText.contains("write access") {
-                    guard let data = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
-                        throw NativeDragError("Could not encode the observed warning.")
-                    }
-                    try data.write(to: destination, options: .withoutOverwriting)
-                    print("Actual in-place warning:", lastText)
-                    return
-                }
-            }
-            try await Task.sleep(for: .milliseconds(75))
-        } while ContinuousClock.now < deadline
-        throw NativeDragError("The installed overlay did not show the expected partial-save warning. Last observed text: " + lastText)
     }
 
     private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {

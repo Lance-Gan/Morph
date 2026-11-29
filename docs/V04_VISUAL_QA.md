@@ -1,5 +1,13 @@
 # Morph 0.4 visual and interaction checks
 
+## Build 11 in Finder
+
+[**Watch the Shift-drag**](evidence/v04/build11/finder/A-shift-drag.mp4). In 5.1 seconds Finder shows the original HEIC, the three format petals, the highlighted PNG target, the saved receipt and the new sibling file. Image I/O and a separate TIFF decode verified the 64 × 32 output. Finder remained frontmost.
+
+[**Watch read-access recovery**](evidence/v04/build11/finder/source-access-recovery.mp4). In this 13.4-second recording the generated HEIC loses read access after the PNG target is visible. The first release shows the reason, the complete filename and the Get Info instruction. After access is restored the second drag exports a PNG from the same file. The two trials produced identical PNG bytes. The isolated warning shows how the text fits on the installed glass panel. [Actual warning](evidence/v04/build11/receipt/input-read-warning.png)
+
+Both silent clips retain every encoded video packet and presentation timestamp from the window-filtered recordings. The sharing copies contain the generated Finder file area, pointer and Morph panel. Review included all 145 and 386 frames, Vision on each distinct frame and visual inspection of both sequences. These trials took place in temporary Finder folders. The earlier six-scenario Build 10 set and open physical Desktop scenario are listed below. [Test commands and logs](TESTING.md)
+
 ## One Finder drag across two releases
 
 Both 720 × 348 frames show the same stage of a Shift-drag on a generated HEIC with the pointer over PNG.

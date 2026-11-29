@@ -99,7 +99,7 @@ import ImageIO
     static func run() async throws {
         let env = ProcessInfo.processInfo.environment
         guard CommandLine.arguments.count == 2, let mode = CommandLine.arguments.last,
-            ["run", "dwell", "cancel"].contains(mode),
+            ["run", "dwell", "cancel", "source-access"].contains(mode),
             let expected = env["MORPH_EXPECTED_APP"], let recorderPath = env["MORPH_FINDER_RECORDER"],
             AXIsProcessTrusted(), NativeDragTarget.unlocked(), CGPreflightPostEventAccess(),
             CGPreflightScreenCaptureAccess(),
@@ -310,45 +310,63 @@ import ImageIO
             wait(5, for: { fileManager.fileExists(atPath: movie.appendingPathExtension("ready").path) })
         else { throw NativeDragError("The fixture-only recorder did not become ready.") }
         try await Task.sleep(for: .milliseconds(400))
-        let start = point
-        let flags: CGEventFlags = mode == "dwell" ? [] : [.maskShift]
-        try send(.mouseMoved, start, flags)
-        guard findSource(fixtureWindow, input)?.contains(start) == true,
-            NativeDragTarget.ownsPoint(
-                start, pid: finder.processIdentifier, name: folder.lastPathComponent, expectedWindow: fixtureWindow)
-        else { throw NativeDragError("Generated Finder icon was covered before the drag.") }
-        try send(.leftMouseDown, start, flags)
-        held = true
-        try await Task.sleep(for: .milliseconds(150))
-        try await move(CGPoint(x: start.x + 22, y: start.y + 8), flags, 10)
-        // Keep the native drag active within the configured four-point motion tolerance.
-        if mode == "dwell" {
-            for i in 0..<16 {
-                try send(.leftMouseDragged, CGPoint(x: start.x + 23 + CGFloat(i % 2), y: start.y + 9), [])
-                try await Task.sleep(for: .milliseconds(75))
+        func dragFromFinder(checkDeniedAccess: Bool) async throws -> Bool {
+            guard let icon = findSource(fixtureWindow, input) else { throw NativeDragError("The generated Finder icon disappeared.") }
+            let start = CGPoint(x: icon.midX, y: icon.midY)
+            let flags: CGEventFlags = mode == "dwell" ? [] : [.maskShift]
+            try send(.mouseMoved, start, flags)
+            guard findSource(fixtureWindow, input)?.contains(start) == true,
+                NativeDragTarget.ownsPoint(
+                    start, pid: finder.processIdentifier, name: folder.lastPathComponent, expectedWindow: fixtureWindow)
+            else { throw NativeDragError("Generated Finder icon was covered before the drag.") }
+            try send(.leftMouseDown, start, flags)
+            held = true
+            try await Task.sleep(for: .milliseconds(150))
+            try await move(CGPoint(x: start.x + 22, y: start.y + 8), flags, 10)
+            // Keep the native drag active within the configured four-point motion tolerance.
+            if mode == "dwell" {
+                for i in 0..<16 {
+                    try send(.leftMouseDragged, CGPoint(x: start.x + 23 + CGFloat(i % 2), y: start.y + 9), [])
+                    try await Task.sleep(for: .milliseconds(75))
+                }
+            }
+            let (ring, png, ringNumber) = try await NativeDragTarget.aim(pid: app.processIdentifier)
+            let dragHintsVerified = petalWitness(pid: app.processIdentifier, caseName: "release")
+            try await Task.sleep(for: .milliseconds(350))
+            let target = mode == "cancel" ? CGPoint(x: ring.midX, y: ring.midY - 7) : png
+            guard safe.contains(target) else {
+                throw NativeDragError("Actual target outside generated Finder surface.")
+            }
+            try await move(target, flags, 16)
+            try await Task.sleep(for: .milliseconds(350))
+            try send(.leftMouseDragged, target, flags)
+            try await Task.sleep(for: .milliseconds(220))
+            guard finder.isActive,
+                NativeDragTarget.window(pid: app.processIdentifier, name: "Morph File Actions") == ring,
+                NativeDragTarget.ownsPoint(
+                    target, pid: app.processIdentifier, name: "Morph File Actions", expectedNumber: ringNumber),
+                ring.contains(target),
+                NativeDragTarget.window(pid: finder.processIdentifier, name: folder.lastPathComponent)
+                    == fixtureFrame
+            else { throw NativeDragError("Ring disappeared before confirmed drop.") }
+            func drop() throws {
+                try send(.leftMouseUp, target, flags)
+                held = false
+            }
+            if checkDeniedAccess {
+                try await verifyDeniedRead(input: input, bytes: sourceBytes, output: output, app: app, finder: finder,
+                                           ring: ringNumber, capture: staging.appendingPathComponent("input-read-warning.png"), drop: drop)
+            } else { try drop() }
+            return dragHintsVerified
+        }
+        if mode == "source-access" {
+            guard try await dragFromFinder(checkDeniedAccess: true), wait(9, for: {
+                NativeDragTarget.window(pid: app.processIdentifier, name: "Morph File Actions") == nil
+            }), finder.isActive, NativeDragTarget.window(pid: app.processIdentifier, name: "Morph") == nil else {
+                throw NativeDragError("The warning or the foreground changed before the second drag.")
             }
         }
-        let (ring, png, ringNumber) = try await NativeDragTarget.aim(pid: app.processIdentifier)
-        let dragHintsVerified = petalWitness(pid: app.processIdentifier, caseName: "release")
-        try await Task.sleep(for: .milliseconds(350))
-        let target = mode == "cancel" ? CGPoint(x: ring.midX, y: ring.midY - 7) : png
-        guard safe.contains(target) else {
-            throw NativeDragError("Actual target outside generated Finder surface.")
-        }
-        try await move(target, flags, 16)
-        try await Task.sleep(for: .milliseconds(350))
-        try send(.leftMouseDragged, target, flags)
-        try await Task.sleep(for: .milliseconds(220))
-        guard finder.isActive,
-            NativeDragTarget.window(pid: app.processIdentifier, name: "Morph File Actions") == ring,
-            NativeDragTarget.ownsPoint(
-                target, pid: app.processIdentifier, name: "Morph File Actions", expectedNumber: ringNumber),
-            ring.contains(target),
-            NativeDragTarget.window(pid: finder.processIdentifier, name: folder.lastPathComponent)
-                == fixtureFrame
-        else { throw NativeDragError("Ring disappeared before confirmed drop.") }
-        try send(.leftMouseUp, target, flags)
-        held = false
+        let dragHintsVerified = try await dragFromFinder(checkDeniedAccess: false)
         if mode == "cancel" {
             try await Task.sleep(for: .milliseconds(1400))
             let visible = try fileManager.contentsOfDirectory(
@@ -383,6 +401,36 @@ import ImageIO
         print("MORPH_NATIVE_FIELD passed", mode, token, "finderRetained=true originalUnchanged=true")
         print("Review local Finder film:", movie.path)
     }
+    // The caller created this one fixture in its private temporary directory and
+    // already saw the PNG petal. Change only this inode between inspection and drop.
+    static func verifyDeniedRead(input: URL, bytes: Data, output: URL, app: NSRunningApplication,
+                                 finder: NSRunningApplication, ring: CGWindowID, capture: URL,
+                                 drop: () throws -> Void) async throws {
+        let fd = open(input.path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw NativeDragError("The generated file could not be opened.") }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var original = stat()
+        guard fstat(fd, &original) == 0, original.st_uid == getuid(), original.st_nlink == 1,
+              original.st_mode & S_IFMT == S_IFREG, try handle.readToEnd() == bytes else {
+            throw NativeDragError("Generated source identity or bytes changed.")
+        }
+        let mode = original.st_mode & 0o7777
+        guard fchmod(fd, 0) == 0 else { throw NativeDragError("Could not create the read-denied fixture.") }
+        defer { _ = fchmod(fd, mode) }
+        try drop()
+        try await NativeDragTarget.captureWarning(app: app, sender: finder, ring: ring,
+            terms: ["Read access denied", "Sharing", "Permissions", "Get Info", input.lastPathComponent], to: capture)
+        var current = stat()
+        guard finder.isActive, NativeDragTarget.window(pid: app.processIdentifier, name: "Morph") == nil,
+              !FileManager.default.fileExists(atPath: output.path), fchmod(fd, mode) == 0,
+              lstat(input.path, &current) == 0, current.st_dev == original.st_dev, current.st_ino == original.st_ino,
+              current.st_mode == original.st_mode, try Data(contentsOf: input) == bytes else {
+            throw NativeDragError("Source read-access recovery, focus or output did not match.")
+        }
+        print("MORPH_FINDER_READ_DENIED warningRead=true workbenchClosed=true originalRestored=true outputAbsent=true")
+    }
+
     static func main() async {
         do { try await run() } catch {
             print("MORPH_NATIVE_FIELD", error.localizedDescription)

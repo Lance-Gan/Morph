@@ -1,5 +1,17 @@
 # Morph installation checks
 
+## Morph 0.4.0 build 11
+
+Product commit `f0ad314480f03f2718f14e07c1ea1a1c973ff292` supplied two independent clean archives. All 64 versioned source, resource, project and test files compared byte for byte. The signed Release app contains arm64 and x86_64. The operator mounted the DMG read-only, copied the application into a fresh installation directory, expanded the ZIP, compared the bundles, verified their strict signatures and ejected the image. The installed executable passed a second deep strict verification after ejection. The standard per-user installation used for the preceding Build 10 field evidence still reports build 10.
+
+| Local artifact | SHA-256 |
+|---|---|
+| `build/candidates/0.4.0-build11/Morph-0.4.0-build11-macOS-dev.dmg` | `1e72a46672df638f0c064a6101a8b6633e8410d53411125af3c49f728393c79a` |
+| `build/candidates/0.4.0-build11/Morph-dev.zip` | `bc045e3bd1da6628fcc1fe3f53761d1d6e3ab83444b96ed7ce428e1fd81dfd73` |
+| Installed executable | `bfeea2ce550d22918f65222e56e633785373a0dd30c2b9faff0ac120a26141c1` |
+
+The packaging and installation commands were `bash scripts/package.sh` and `bash scripts/verify-install.sh build/Morph-0.4.0-macOS-dev.dmg build/Morph-dev.zip` in the frozen archive. Both exited 0. Inspect `build/evidence/v04/build11-reviewed/package.log`, `install.log`, `hashes.txt` and `source-comparison.log`. [Tests on the same source](TESTING.md)
+
 ## Morph 0.4.0 build 10
 
 Two clean archives of product commit `8c6f841cab4518d6d38d7dd8892000b69723db78` supplied packaging and Release tests. On November 29 the frozen DMG mounted read-only, its app was copied to a separate test Applications directory, the ZIP was extracted and the image was ejected. The copied, archived and built bundles matched. The ejected installation passed deep strict ad-hoc signature verification and contains arm64 and x86_64 code. On the M4, all 87 Release cases passed after the console unlocked. [Verification](TESTING.md)

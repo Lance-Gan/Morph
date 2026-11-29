@@ -1,5 +1,9 @@
 # Independent product and engineering review
 
+## Build 11 audit · 29 November 2026
+
+The frozen universal installer and both Release test archives trace to `f0ad314`. All 90 cases passed once per architecture on the M4. A Finder Shift-drag delivered a decoded PNG from the ejected installation. In a separate recorded trial Finder handed off a healthy HEIC, the operator removed read access before releasing over PNG, and the installed panel named the file and indicated Finder’s Get Info command. The operator restored the source’s original mode and retried on the same file. The resulting PNG decoded and the source remained intact. The test closed its fixture window and the isolated app. Physical Desktop output and film B, physical Intel, macOS 14, two displays and spoken VoiceOver remain open. [Installation](INSTALL_QA.md) · [Exact tests](TESTING.md) · [Installed Finder evidence](V04_VISUAL_QA.md)
+
 ## Build 10 audit · 29 November 2026
 
 Two source archives of `8c6f841` supplied the reviewed installer and the test build. The ejected executable matched SHA-256 `939a2b30d40a68375df590848862891cf499cf23f970184f61fea611c2dda2c6`. The package contained arm64 and x86_64 slices and passed strict signature verification. Comparing the Release test output against its compiled inventory found 87 unique passes, zero skips, and zero failures. Rosetta passed the same 87-case inventory on the M4. The 77 nonwindow and 10 native-window passes were reconciled by name with the arm64 inventory. [Installer](INSTALL_QA.md) · [Tests](TESTING.md)

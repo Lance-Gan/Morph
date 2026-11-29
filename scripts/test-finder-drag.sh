@@ -18,7 +18,7 @@ case "${1:-build}" in
     echo "Built Finder film verifier: $qa/finder-recorder"
     ;;
   native-film)
-    case "${2:-}" in run|dwell|cancel) ;; *) echo "Usage: $0 native-film run|dwell|cancel" >&2; exit 2 ;; esac
+    case "${2:-}" in run|dwell|cancel|source-access) ;; *) echo "Usage: $0 native-film run|dwell|cancel|source-access" >&2; exit 2 ;; esac
     : "${MORPH_EXPECTED_APP:?Set MORPH_EXPECTED_APP to the running, isolated Morph.app under test}"
     scripts/test-finder-drag.sh check-session
     native_tools=$(mktemp -d "${TMPDIR:-/tmp}/Morph-Native-Finder-Tools.XXXXXXXX")
@@ -260,5 +260,5 @@ case "${1:-build}" in
     echo "Synthetic fixture and original capture: $staged"
     exit "$status"
     ;;
-  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|native-film {run|dwell|cancel}|check-session|run|desktop|desktop-film|desktop-context|desktop-select-ax|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
+  *) echo "Usage: scripts/test-finder-drag.sh build|build-film-tools|film {run|dwell|cancel}|native-film {run|dwell|cancel|source-access}|check-session|run|desktop|desktop-film|desktop-context|desktop-select-ax|context|dwell|keyboard|cancel|multiwindow|edge|advanced|advanced-export" >&2; exit 2 ;;
 esac

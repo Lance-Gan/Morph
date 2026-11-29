@@ -27,6 +27,45 @@ struct NativeDragError: LocalizedError {
         return CGRect(dictionaryRepresentation: bounds as CFDictionary)
     }
 
+    static func captureWarning(app: NSRunningApplication, sender: NSRunningApplication, ring: CGWindowID,
+                               terms: [String], to destination: URL) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        var lastText = ""
+        var captures = 0
+        repeat {
+            guard NativeDragTarget.unlocked(), sender.isActive, !app.isTerminated else {
+                throw NativeDragError("Originating app or session changed before the receipt.")
+            }
+            let share = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            if let panel = share.windows.first(where: {
+                $0.windowID == ring && $0.owningApplication?.processID == app.processIdentifier && $0.title == "Morph File Actions"
+            }) {
+                let config = SCStreamConfiguration()
+                config.width = Int(panel.frame.width) * 2
+                config.height = Int(panel.frame.height) * 2
+                config.ignoreShadowsSingleWindow = true
+                config.showsCursor = false
+                let frame = try await SCScreenshotManager.captureImage(contentFilter: .init(desktopIndependentWindow: panel), configuration: config)
+                captures += 1
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate
+                request.usesLanguageCorrection = false
+                try VNImageRequestHandler(cgImage: frame).perform([request])
+                lastText = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ")
+                if terms.allSatisfy({ lastText.localizedCaseInsensitiveContains($0) }) {
+                    guard let data = NSBitmapImageRep(cgImage: frame).representation(using: .png, properties: [:]) else {
+                        throw NativeDragError("Could not encode the observed warning.")
+                    }
+                    try data.write(to: destination, options: .withoutOverwriting)
+                    print("Actual in-place warning:", lastText)
+                    return
+                }
+            }
+            try await Task.sleep(for: .milliseconds(75))
+        } while ContinuousClock.now < deadline
+        throw NativeDragError("The installed overlay did not show the expected warning (\(captures) panel captures). Last observed text: " + lastText)
+    }
+
     private static func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success ? value : nil
