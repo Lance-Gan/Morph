@@ -16,6 +16,8 @@ The two stills below came from an actual failed export of `Harbor.heic` after `M
 
 ## Installed build 10
 
+A separate Finder Shift-drag on the standard per-user installation used the system’s Dark appearance. The source was a generated 64 × 32 HEIC. The format petals displayed JPEG, PDF and PNG, and their accessibility help described how to release. Releasing on PNG produced the same bytes as the Light-appearance test. The operator restored the original Light setting and foreground application and closed its own Finder and Settings windows. The 142-frame recording retains the original 4.958 seconds. [Dark Finder recording](evidence/v04/build10/finder/dark-shift-drag.mp4) · [Dark PNG hover](evidence/v04/build10/finder/dark-png-hover.png) · [Light PNG hover](evidence/v04/build10/finder/png-hover.png) · [Keyboard-to-export recording](evidence/v04/build10/advanced/finder-inspector-export.mp4)
+
 | Recorded action | Observed output |
 | --- | --- |
 | [A · Finder Shift-drag](evidence/v04/build10/finder/A-shift-drag.mp4) | Release on PNG saved a neighboring 64 × 32 file. Finder stayed in front. |

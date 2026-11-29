@@ -2,6 +2,7 @@ import AppKit
 import ConversionCore
 import Darwin
 import Foundation
+import ImageIO
 import SwiftUI
 import XCTest
 @testable import MorphApp
@@ -80,6 +81,7 @@ final class BatchPerformanceTests: XCTestCase {
             throw XCTSkip("Enable MORPH_RUN_BENCHMARKS to run the paced stability check.")
         }
         let sample = try PanelSample.create()
+        let original = try Data(contentsOf: sample)
         let directory = sample.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: directory) }
         let journal = directory.appendingPathComponent("Morph/workflow-v1.json")
@@ -90,10 +92,12 @@ final class BatchPerformanceTests: XCTestCase {
             try FileManager.default.copyItem(at: sample, to: file)
             return file
         }
+        let extended = ProcessInfo.processInfo.environment["MORPH_EXTENDED_WORKLOAD"] == "1"
+        let batchCount = extended ? 450 : 45
         let started = ProcessInfo.processInfo.systemUptime
         var resident: [Double] = []
         var descriptors: [Int] = []
-        for _ in 0..<45 {
+        for batch in 1...batchCount {
             model.receive(inputs)
             var deadline = ContinuousClock.now + .seconds(10)
             while model.isBusy && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(3)) }
@@ -106,12 +110,16 @@ final class BatchPerformanceTests: XCTestCase {
             try await Task.sleep(for: .seconds(2))
             resident.append(try currentResidentMiB())
             descriptors.append(try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count)
+            if extended && batch.isMultiple(of: 45) {
+                FileHandle.standardError.write(Data("Morph workload completed \(batch) of \(batchCount) batches.\n".utf8))
+            }
         }
         let final = try WorkflowStore.load(journal)
         XCTAssertEqual(final.jobs.count, 40)
         XCTAssertTrue(final.jobs.allSatisfy { $0.status == .completed && $0.outputs.count == 4 })
         let files = try FileManager.default.contentsOfDirectory(atPath: directory.path)
-        XCTAssertEqual(files.filter { $0.hasSuffix(".jpg") }.count, 180)
+        let published = files.filter { $0.hasSuffix(".jpg") }
+        XCTAssertEqual(published.count, batchCount * inputs.count)
         XCTAssertFalse(files.contains(where: { $0.hasPrefix(".morph-") }))
         XCTAssertFalse(FileManager.default.fileExists(atPath: WorkflowReceipt.url(for: journal).path))
         let idleStart = ProcessInfo.processInfo.systemUptime
@@ -119,10 +127,23 @@ final class BatchPerformanceTests: XCTestCase {
         try await Task.sleep(for: .seconds(3))
         let idleCPU = Double(clock() - idleCPUStart) / Double(CLOCKS_PER_SEC)
         let finished = ProcessInfo.processInfo.systemUptime
-        print(String(format: "Morph paced stability benchmark: 45 persisted batches, 180 deliveries in %.3f s; idle RSS first %.1f / max %.1f / last %.1f MiB; open descriptors first %d / max %d / last %d; final idle CPU %.4f s over %.3f s",
-                     finished - started, resident[0], resident.max() ?? 0, resident[44],
-                     descriptors[0], descriptors.max() ?? 0, descriptors[44], idleCPU, finished - idleStart))
+        print(String(format: "Morph paced stability benchmark: %d persisted batches, %d deliveries in %.3f s; idle RSS first %.1f / max %.1f / last %.1f MiB; open descriptors first %d / max %d / last %d; final idle CPU %.4f s over %.3f s",
+                     batchCount, published.count, finished - started, resident[0], resident.max() ?? 0, resident[batchCount - 1],
+                     descriptors[0], descriptors.max() ?? 0, descriptors[batchCount - 1], idleCPU, finished - idleStart))
         await model.finishForTermination()
+        for input in inputs { XCTAssertEqual(try Data(contentsOf: input), original) }
+        // Reopen the actual copies after sampling so verification does not inflate the workload measurements.
+        for name in published {
+            let output = directory.appendingPathComponent(name)
+            let valid = autoreleasepool {
+                guard let source = CGImageSourceCreateWithURL(output as CFURL, nil),
+                      CGImageSourceGetType(source) as String? == "public.jpeg",
+                      let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+                else { return false }
+                return image.width == 320 && image.height == 192 && CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+            }
+            guard valid else { return XCTFail("Could not decode the delivered JPEG at \(name).") }
+        }
     }
 
     private func currentResidentMiB() throws -> Double {

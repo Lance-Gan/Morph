@@ -2,7 +2,7 @@
 
 ## Installed build 10 evidence
 
-Both recordings below came from the universal app copied off the reviewed DMG and run after ejection. They use generated inputs in the workbench. The Finder-only inspector has a separate build 9 film below. In the additional build 10 direct-shortcut trial the ring did not appear. [Finder results](TESTING.md)
+The two workbench recordings below came from the universal app copied from the reviewed DMG and run after ejection. A third recording follows an export entirely in Finder on the identical per-user installation. After selecting a generated HEIC, ⇧⌘M opens the ring and comma opens **Advanced**. **Preview result** displays a 64 × 32 JPEG at 701 bytes. **Export** creates the neighboring file. Finder remains frontmost, the workbench stays closed and the source keeps its original bytes. The silent 700 × 660 film contains 277 original-timed frames. The shared JPEG has SHA-256 `82c368aac1192b0565500473d47398aa2090c83792bcaad2383fdfceb69b25f8`. [9.63-second keyboard recording](evidence/v04/build10/advanced/finder-inspector-export.mp4) · [Encoded preview](evidence/v04/build10/advanced/finder-inspector-preview.png) · [Actual JPEG](evidence/v04/build10/advanced/finder-inspector-output.jpg)
 
 | Action | Observed result |
 | --- | --- |

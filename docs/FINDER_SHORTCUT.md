@@ -4,6 +4,8 @@ Select one or more files in Finder. Leave the pointer beside the selection and p
 
 **Control–Command–M** is a second entry while Morph is running. It registers the M key position with the system only while Finder is frontmost. This shortcut can ask for Automation permission so Morph can read the selection. The system controls the prompt. If switching focus dismissed the request, return to Finder and press the shortcut again. You can review the permission under **System Settings → Privacy & Security → Automation → Morph → Finder**. The Services entry works independently.
 
+On the standard build 10 installation, the displayed 2 saved a PNG and comma opened **Advanced** for **Preview result** and **Export**. Both actions kept Finder in front. [Watch the standalone keyboard export](evidence/v04/build10/advanced/finder-inspector-export.mp4)
+
 ## Change the Services shortcut
 
 Install the copy you intend to use in **Applications** or in your account’s **Applications** folder, then open it once. In the build 10 field check, launching a temporary QA copy by its path left a build 4 copy listed as the file service. Placing build 10 in the account’s Applications folder let macOS select that installation automatically. [Installation and service identity](INSTALL_QA.md) · [Apple’s application registration guide](https://developer.apple.com/library/archive/documentation/Carbon/Conceptual/LaunchServicesConcepts/LSCConcepts/LSCConcepts.html)
