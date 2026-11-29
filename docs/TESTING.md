@@ -1,5 +1,9 @@
 # Morph verification
 
+## Build 11 candidate on the M4 Mac
+
+The strict Release baseline failed on a real mode-000 PNG. It reported “Folders and symbolic links cannot be converted.” Detection offered no format. With the correction, both selection and job errors explain denied read access. Restoring mode 0600 on the generated file then produced a JPEG that Image I/O decoded, with original bytes and inode intact. A separate path-only test checks the Desktop-specific advice for a nested file and the generic advice for a similarly named sibling folder. It performs no file access on the Desktop. No system privacy settings changed. The focused arm64 Release run passed all 34 selected conversion, panel and workflow cases. Reproduce with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun swift test -c release -Xswiftc -enable-testing -Xswiftc -warnings-as-errors --filter 'PanelTests.WorkflowTests|PanelTests.PanelTests|ConversionCoreTests.ConversionTests'`. Local evidence is in `build/evidence/v04/build11-reviewed/baseline-input-denied-xcode.log` and `focused-arm.log`.
+
 ## Build 10 on the M4 Mac
 
 **Physical Desktop selection.** With the standard Build 10 resident, `scripts/test-finder-drag.sh desktop-select-ax` exited 0. Finder's actual desktop group and icon independently identified fixture `183CF45B` as the only selected item. The HEIC retained its bytes and inode, and the selection returned to empty on removal. The original foreground application and window geometry were restored. A separate mouse test on the settled icon stopped before clicking because the system-wide hit was a different item. Film B still requires a decoded neighboring output. [Field logs and reproduction](GESTURE_RESEARCH.md)

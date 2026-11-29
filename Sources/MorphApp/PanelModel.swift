@@ -164,18 +164,22 @@ final class PanelModel: ObservableObject {
     }
 
     private nonisolated static func inspectFile(_ input: URL) throws -> (formats: [OutputFormat], scope: RingScope, media: MediaInfo?) {
-        let media = Result { try MediaEngine().inspect(input) }
-        if let item = try? media.get() {
-            if !item.isPDF { return (item.quickFormats, .images, item) }
+        let item: MediaInfo
+        do {
+            item = try MediaEngine().inspect(input)
+        } catch let error as CocoaError where error.code == .fileReadNoPermission {
+            throw error
+        } catch {
             try Task.checkCancellation()
-            let doc = (try? ContentEngine().targets(for: input)) ?? []
-            try Task.checkCancellation()
-            return (item.quickFormats + doc, .pdfs, item)
+            let document = try ContentEngine().inspect(input)
+            guard !document.formats.isEmpty else { throw error }
+            return (document.formats, document.isPDF ? .pdfs : .documents, nil)
         }
+        if !item.isPDF { return (item.quickFormats, .images, item) }
         try Task.checkCancellation()
-        let doc = try ContentEngine().inspect(input)
-        if doc.formats.isEmpty, case .failure(let error) = media { throw error }
-        return (doc.formats, doc.isPDF ? .pdfs : .documents, nil)
+        let formats = (try? ContentEngine().targets(for: input)) ?? []
+        try Task.checkCancellation()
+        return (item.quickFormats + formats, .pdfs, item)
     }
 
     private func detected(_ choices: Capabilities) {
@@ -518,7 +522,15 @@ final class PanelModel: ObservableObject {
         return try work()
     }
 
-    private nonisolated static func message(for error: Error, source: URL) -> String {
+    nonisolated static func message(for error: Error, source: URL) -> String {
+        if let denied = error as? CocoaError, denied.code == .fileReadNoPermission {
+            let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
+            let onDesktop = desktop.map { source.standardizedFileURL.pathComponents.starts(with: $0.standardizedFileURL.pathComponents) } ?? false
+            let advice = onDesktop
+                ? "Check Desktop access in Files & Folders and the file’s permissions."
+                : "Check Sharing & Permissions in Finder’s Get Info window."
+            return "Read access denied. \(advice)\n\(source.lastPathComponent)"
+        }
         let reason = (error as? LocalizedError)?.errorDescription ?? "Check that the file is readable and the destination folder is writable."
         return "\(source.lastPathComponent) — \(reason)"
     }

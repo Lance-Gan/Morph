@@ -377,6 +377,61 @@ final class WorkflowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: input), original)
     }
 
+    func testUnreadableSourceExplainsReadAccessAndRecoversAfterAccessReturns() async throws {
+        let files = FileManager.default
+        let folder = try temporaryDirectory()
+        defer { try? files.removeItem(at: folder) }
+        let source = try image(in: folder, named: "Coast.png")
+        let original = try Data(contentsOf: source)
+        let before = try files.attributesOfItem(atPath: source.path)
+        let model = PanelModel()
+        model.receive([source])
+        try await wait { model.phase == .ready }
+        try files.setAttributes([.posixPermissions: 0], ofItemAtPath: source.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.path) }
+        try XCTSkipIf(files.isReadableFile(atPath: source.path), "This process can still read the inaccessible fixture.")
+
+        let expected = "Read access denied. Check Sharing & Permissions in Finder’s Get Info window.\nCoast.png"
+        model.convert(to: .jpeg)
+        try await wait { model.jobs.first?.status == .failed }
+        XCTAssertEqual(model.jobs.first?.message, expected)
+        XCTAssertTrue(model.outputs.isEmpty)
+        model.receive([source])
+        try await wait { model.phase == .failed }
+        XCTAssertEqual(model.detail, expected)
+        XCTAssertTrue(model.formats.isEmpty)
+        XCTAssertEqual(model.jobs.count, 1)
+        XCTAssertEqual(try files.contentsOfDirectory(atPath: folder.path), ["Coast.png"])
+
+        try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: source.path)
+        model.receive([source])
+        try await wait { model.phase == .ready }
+        XCTAssertTrue(model.formats.contains(.jpeg))
+        model.convert(to: .jpeg)
+        try await wait { model.phase == .done }
+        let output = try XCTUnwrap(model.outputs.first)
+        let decoded = try XCTUnwrap(CGImageSourceCreateWithURL(output as CFURL, nil))
+        XCTAssertEqual(CGImageSourceGetType(decoded) as String?, "public.jpeg")
+        XCTAssertNotNil(CGImageSourceCreateImageAtIndex(decoded, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary))
+        XCTAssertEqual(CGImageSourceGetStatusAtIndex(decoded, 0), .statusComplete)
+        XCTAssertEqual(try Data(contentsOf: source), original)
+        XCTAssertEqual(try files.attributesOfItem(atPath: source.path)[.systemFileNumber] as? NSNumber,
+                       before[.systemFileNumber] as? NSNumber)
+    }
+
+    func testDesktopReadDenialNamesTheRelevantSettingOnlyForDesktopItems() throws {
+        let desktop = try XCTUnwrap(FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first)
+        let source = desktop.appendingPathComponent("Field study/Coast.heic")
+        let sibling = desktop.deletingLastPathComponent()
+            .appendingPathComponent(desktop.lastPathComponent + " archive/Coast.heic")
+        let denied = CocoaError(.fileReadNoPermission)
+        let message = PanelModel.message(for: denied, source: source)
+        XCTAssertEqual(message, "Read access denied. Check Desktop access in Files & Folders and the file’s permissions.\nCoast.heic")
+        XCTAssertFalse(message.contains(source.deletingLastPathComponent().path))
+        XCTAssertFalse(PanelModel.message(for: denied, source: sibling).contains("Desktop access"))
+        XCTAssertFalse(PanelModel.message(for: CocoaError(.fileReadNoSuchFile), source: source).contains("Desktop access"))
+    }
+
     func testAdvancedExportToAnotherFolderWhileSourceFolderRemainsReadOnly() async throws {
         let files = FileManager.default
         let root = try temporaryDirectory()

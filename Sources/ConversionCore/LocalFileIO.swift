@@ -11,7 +11,11 @@ public enum LocalFileIO {
         guard url.isFileURL, url.host(percentEncoded: false).map({ $0.isEmpty || $0 == "localhost" }) ?? true,
               !url.path.contains("\0") else { throw ConversionError.file }
         let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw ConversionError.file }
+        guard fd >= 0 else {
+            let failure = errno
+            if failure == EACCES || failure == EPERM { throw CocoaError(.fileReadNoPermission) }
+            throw ConversionError.file
+        }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? handle.close() }
         var info = stat()
