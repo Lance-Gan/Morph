@@ -1,4 +1,10 @@
-# Morph 私有 GitHub 同步的限定授权
+# Morph GitHub 同步授权
+
+## 2026-12-02 · v0.4 公开展示与下载
+
+仓库所有者已将 `Lance-Gan/Morph` 设为 PUBLIC，并明确授权对当前默认分支 `codex/t01-t04-autonomous` 和产品分支 `codex/v0.4-premium-interaction` 快进同步英文 README、脱敏的实录及截图、完整开发版 ZIP 和校验值。此次安装包授权仅限 `downloads/Morph-0.4.0-Build-11.zip` 内的已验收安装盘，其 SHA-256 为 `1e72a46672df638f0c064a6101a8b6633e8410d53411125af3c49f728393c79a`。通过仓库文件提供下载，保留原有分支和历史，不创建 GitHub Release。
+
+## 早期私有仓库同步授权
 
 用户已明确授权在 T01–T04 和后续 v3 T05–T08 研发时将本项目**源代码、非敏感规划文件、脱敏的测试证据**提交并推送到其本人/明确授权的 **PRIVATE** GitHub 仓库，建议仓库名 `Morph`、开发分支 `codex/t01-t04-autonomous`。这是旧版禁止未经授权远程推送规则的**明确且有限的例外**。
 
