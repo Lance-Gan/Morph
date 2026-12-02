@@ -1,54 +1,80 @@
 # Morph — Smart File Transformer
 
-Morph converts files **right in Finder**. Drag a HEIC photo, hold **Shift**, and drop it on **PNG** in the glass ring beside your pointer. Finder stays in front. The converted copy appears beside the original.
+**Convert files offline, right in Finder.** With the mouse-only gesture enabled, press a photo, drag it a little, and pause with the button held. A glass ring opens beside your pointer. Release on **PNG** and a new copy appears beside the original. Your browser and Morph’s main window can both stay closed.
 
-[![Morph in 12 seconds. A Finder drag opens the format ring and saves a PNG, followed by an encoded JPEG preview and an editable slide outline.](docs/showcase/morph-in-12-seconds.gif)](docs/showcase/morph-in-12-seconds.mp4)
+**[Download Morph for macOS — Build 11 ZIP](downloads/Morph-0.4.0-Build-11.zip?raw=1)** · [Watch the 12-second overview](docs/showcase/morph-in-12-seconds.mp4?raw=1) · [Installation and source](#install-on-your-mac)
 
-[Download the 12-second film (MP4)](docs/showcase/morph-in-12-seconds.mp4?raw=1) · [View a still](docs/showcase/ring-light.png) · [Build and run](#build-and-run)
+[![A real mouse-only gesture in Finder. A small drag and a pause reveal the ring. Dropping the HEIC on PNG saves a copy in the same folder.](docs/showcase/hold-to-convert.gif)](docs/showcase/hold-to-convert.mp4?raw=1)
 
-## Try it on one file
+[Play the captioned gesture (6 seconds)](docs/showcase/hold-to-convert.mp4?raw=1) · [Original recording](docs/showcase/mouse-only.mp4?raw=1) · [Still image](docs/showcase/hold-to-convert-still.png)
 
-1. Open Morph once. Its menu bar icon stays available after you close the window.
-2. In a writable Finder folder, drag a file such as `Coast.heic`, hold **Shift**, and release over **PNG**. On a batch, the ring offers the formats all selected files can use.
-3. A check draws after Morph verifies the output, then the saved filename appears. Look for `Coast.png` beside the HEIC. If that name exists, Morph writes `Coast (2).png` or the next available name.
+## Try it with just the mouse
 
-Prefer the keyboard? Select a file and press **⇧⌘M** or choose **Finder → Services → Show Morph Ring**. A displayed number chooses a format, **,** opens **Advanced**, and **Esc** dismisses the ring. For mouse-only use, enable **Open after a pause during a file drag** in Morph’s **Activity → Options**, then pause during a drag to reveal the petals. Releasing over the center cancels.
+1. **Set it up once.** Open Morph. From its menu bar icon, choose **Activity → Options**. Keep **Show the ring during file drags** on and enable **Open after a pause during a file drag**. You can close the window. **Open Morph at login** is available in the same panel. [See the setting](docs/showcase/finder-options.png).
+2. **Press, drag, pause.** In a writable Finder folder, hold the primary mouse button on a file such as `Coast.heic`. Drag it a short distance (at least 18 points), then hold the pointer still for about **0.6 seconds**, keeping the button down. The ring appears at the pointer. The small drag is part of the gesture. A right-button hold keeps Finder’s context menu.
+3. **Choose with the same hand.** Move onto **PNG** and release, or return to the center and release to cancel. After a successful conversion the check draws, then the filename expands. You’ll find `Coast.png` beside the HEIC. If the name is taken, Morph uses `Coast (2).png`. [Watch the save](docs/showcase/saved-receipt.mp4?raw=1) · [Watch the cancel](docs/showcase/center-cancel.mp4?raw=1).
 
-| Light appearance | Dark appearance |
+### Two more ways to open the ring
+
+| How you work | In Finder |
 | --- | --- |
-| [![A dragged HEIC with the PNG petal highlighted in a light Finder window](docs/showcase/ring-light.png)](docs/showcase/ring-light.png) | [![The same PNG target in a dark Finder window](docs/showcase/ring-dark.png)](docs/showcase/ring-dark.png) |
+| **Drag with a key** | Out of the box, start dragging one or more files and hold **Shift**. As soon as the ring appears, move onto a format and release. You can choose **Option** instead in settings. [Watch a Shift-drag](docs/showcase/finder-shift-drag.mp4?raw=1) · [See it in Dark appearance](docs/showcase/finder-dark.mp4?raw=1). |
+| **Use the keyboard** | Select the files and press **⇧⌘M** (Shift–Command–M), or choose **Finder → Services → Show Morph Ring**. Press a displayed number to convert, **,** to open **Advanced**, or **Esc** to dismiss. [Watch a keyboard export](docs/showcase/finder-keyboard-export.mp4?raw=1). |
 
-## What you can make
+## What you can do with your own files
 
-| Start with | What Morph can do |
+Choose **Advanced** on the ring when you want settings. You can also drop directly onto **Advanced** to open the inspector beside the selection.
+
+| Task | Try this | What you get |
+| --- | --- | --- |
+| **Convert a batch of photos** | Select several HEICs in Finder and drop the selection on **PNG**. | One new file per source. The ring offers formats the entire selection can use. |
+| **Prepare client images** | Choose **Convert images → JPEG**, set the longest edge to `1600` and quality to 85%, then choose **Preview result**. Use **Save and pin** to keep a preset named “Client JPEG.” | An actual encoded preview with dimensions and byte count. On the next compatible selection you can run the preset from the ring. [See a pinned preset](docs/showcase/pinned-image-preset.png). |
+| **Split or assemble a PDF** | On a five-page PDF, enter `4, 1–2` in **Export pages** and select PNG. Use **Extract PDF** for one document, or select several images or PDFs and choose **Combine PDF**. | Three images in the requested order, a selected-page PDF, or one combined handout. |
+| **Copy words from a scan** | Select a screenshot or an eligible scanned PDF. Choose **Copy text → Copy recognized text**, then paste into your notes. | Text on your clipboard, recognized on your Mac with Apple Vision. |
+| **Make an editable presentation** | Open a DOCX or eligible PDF, choose **Create slides → Presentation**, adjust a title, then select **Preview deck → Export PowerPoint**. | A PPTX with editable content. **Faithful** reflows source material. **Visual Copy** places each PDF page on its own slide as an image. [Download the five-slide example](docs/showcase/coastal-field-briefing.pptx?raw=1). |
+| **Keep a document as text or an outline** | Select a DOCX or eligible PDF and choose **Markdown** or **OPML** from the available formats. | A local text file or an outline you can open in another app. |
+
+### Two complete workflows on screen
+
+| Finder selection → saved JPEG | Word document → editable PowerPoint |
 | --- | --- |
-| **Photos and still images** | Convert PNG to JPEG or PDF, JPEG to PNG or PDF, and supported still HEIC, TIFF, GIF and WebP to JPEG, PNG or PDF. Set the longest edge and JPEG quality, compare the actual encoded result, and pin a preset for future files. |
-| **PDFs and pages** | Enter `4, 1–2` to export those pages in that order as PNGs, JPEGs or separate PDFs. Extract the ordered pages into one PDF, or combine images and PDFs into a handout. |
-| **Scans and screenshots** | Choose **Advanced → Copy text → Copy recognized text**, then paste into another app. Apple Vision recognizes text on your Mac. |
-| **Word documents and PDFs** | Export Markdown, an OPML outline or a PowerPoint deck. **Faithful** reflows supported content into editable slide elements. **Presentation** selects passages for a slide outline you can revise. For a PDF, **Visual Copy** places a page image on each slide. |
+| [![Finder keyboard shortcut opens the ring, previews JPEG in place, and saves it beside the HEIC](docs/showcase/keyboard-to-jpeg.gif)](docs/showcase/finder-keyboard-export.mp4?raw=1) | [![The title is edited, the style is changed, and the five-slide document is previewed and exported as PowerPoint](docs/showcase/edit-a-slide.gif)](docs/showcase/editable-slides.mp4?raw=1) |
+| Finder remains in front through preview and export. [Inspector screenshot](docs/showcase/finder-inspector.png) · [Open the saved JPEG](docs/showcase/finder-export.jpg). | The first slide keeps the edited title “Coastal field briefing.” [Outline screenshot](docs/showcase/slide-outline.png) · [Open the sample deck](docs/showcase/coastal-field-briefing.pptx?raw=1). |
 
-### See the actual outputs
+### Inspect, reuse, or recover an export
 
-| JPEG preview | Editable PowerPoint |
+- **See what JPEG compression actually does.** Compare the original with the encoded result before saving. In the recorded example a 1,440 × 860 image became a 640 × 382 JPEG of 23,841 bytes. [Compare the pixels](docs/showcase/encoded-preview.png) · [Watch the preview](docs/showcase/encoded-preview.mp4?raw=1).
+- **Use the output immediately.** Open the **…** menu on the saved-file receipt to preview it, reveal it in Finder, or copy it. A single output also offers **Open**. [See the drawn check and filename](docs/showcase/saved-receipt.mp4?raw=1).
+- **Keep working during a batch.** Open **Activity** to pause or resume. If one source loses access, restore access and choose **Retry remaining** for unfinished files. Completed copies stay in place. [Watch a read error and a successful retry](docs/showcase/read-access-recovery.mp4?raw=1).
+
+<details>
+<summary>Supported formats and appearance</summary>
+
+| Input | Available conversions |
 | --- | --- |
-| [![Morph showing the original landscape and its resized, encoded JPEG side by side](docs/showcase/encoded-preview.png)](docs/showcase/encoded-preview.png) | [![The slide outline with an editable title field in the file actions panel](docs/showcase/slide-outline.png)](docs/showcase/slide-outline.png) |
-| The 1,440 × 860 source became a **640 × 382 JPEG, 23,841 bytes**. [Watch the comparison](docs/showcase/encoded-preview.mp4). | The exported deck contains **five slides**. Open the sample and edit the first title, “Coastal field briefing.” [Download the PowerPoint](docs/showcase/coastal-field-briefing.pptx?raw=1). |
+| Still images | PNG → JPEG or PDF. JPEG → PNG or PDF. Decodable still HEIC, TIFF, GIF and WebP → JPEG, PNG or PDF. |
+| Eligible PDFs | Single-page PNG or JPEG, ordered page exports, PDF extraction and merging, Markdown, OPML, and PowerPoint. |
+| DOCX | Markdown, OPML, or editable PowerPoint. |
 
-### Watch a single action
-
-| Recording | What to look for |
+| Light Finder | Dark Finder |
 | --- | --- |
-| [Shift-drag in Finder](docs/showcase/finder-shift-drag.mp4) · [Dark appearance](docs/showcase/finder-dark.mp4) | The ring opens over the selection. Releasing on PNG creates a neighboring file. |
-| [Mouse-only drag](docs/showcase/mouse-only.mp4) · [Cancel at the center](docs/showcase/center-cancel.mp4) | A pause opens the ring. The release position chooses the action. |
-| [Successful save](docs/showcase/saved-receipt.mp4) · [Read-access recovery](docs/showcase/read-access-recovery.mp4) | Watch the two-stroke check and filename expand, or follow a real read failure through to a successful retry. |
-| [Finder keyboard export](docs/showcase/finder-keyboard-export.mp4) | Open the inspector, preview the JPEG, and save it while Finder stays in front. [Inspect the saved JPEG](docs/showcase/finder-export.jpg). |
-| [Editable slide export](docs/showcase/editable-slides.mp4) | Edit a title, change the slide style, preview the deck, and export it. |
+| [![PNG highlighted in the light Finder ring](docs/showcase/ring-light.png)](docs/showcase/ring-light.png) | [![PNG highlighted in the dark Finder ring](docs/showcase/ring-dark.png)](docs/showcase/ring-dark.png) |
 
-The footage uses generated sample documents in the installed v0.4 app. The primary Finder drag and read-access recovery are from Build 11. The other recordings are from Build 10. The gallery’s slide-outline still is from Build 9.
+[Full conversion matrix](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/CONVERSION_MATRIX.md) · [Document and slide fidelity](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/CONTENT_CONVERSION.md)
 
-## Build and run
+</details>
 
-Morph 0.4.0 targets **macOS 14 or later**. It uses native Liquid Glass on macOS 26 and system materials on earlier supported versions. The v0.4 source is on the **codex/v0.4-premium-interaction** branch. With full Xcode and the macOS 26 SDK installed, run these commands in Terminal. The recorded build used Xcode 26.2.
+## Install on your Mac
+
+1. **[Download the complete Build 11 ZIP](downloads/Morph-0.4.0-Build-11.zip?raw=1)** and unzip it. Open **Start Here.html** for the offline walkthrough, recordings and sample files.
+2. Open the **DMG** in **Install**, drag **Morph** to **Applications**, then eject the disk image. Open Morph once so its menu bar icon appears.
+3. To try it with a disposable file, copy **Source/tests/fixtures/red-white-64x32.heic** from the ZIP into a writable Finder folder. Drag it with **Shift** or enable the mouse-only gesture above. Drop on **PNG**.
+
+**Morph 0.4.0 Build 11** is an ad-hoc-signed universal developer build targeting macOS 14 or later. It uses native Liquid Glass on macOS 26 and system materials on earlier supported versions. If Gatekeeper blocks a transferred copy, the ZIP includes the matching source. [ZIP checksum](downloads/Morph-0.4.0-Build-11.zip.sha256) · [Build 11 installer identity](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/INSTALL_QA.md)
+
+### Build and run
+
+Use full Xcode with the macOS 26 SDK. The recorded build used Xcode 26.2. From the ZIP’s **Source** folder, run the last two commands below, or clone the v0.4 branch first.
 
 ```sh
 git clone --branch codex/v0.4-premium-interaction --single-branch https://github.com/Lance-Gan/Morph.git
@@ -57,12 +83,8 @@ cd Morph
 open build/Morph.app
 ```
 
-If you already have the **0.4.0 Build 11 development DMG**, drag **Morph** to **Applications**, eject the disk image, and open the app. The developer build is ad-hoc signed. If macOS blocks a transferred copy, build from source on your Mac. [v0.4 source](https://github.com/Lance-Gan/Morph/tree/codex/v0.4-premium-interaction) · [Build 11 identity and checksum](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/INSTALL_QA.md)
+## What has been verified
 
-## File safety and field coverage
+Morph reads the originals, stages the export, validates it, and publishes a new name. Image conversion, OCR, and slide creation all run locally. The Build 11 Finder recording shows a decoded PNG beside the unchanged HEIC. The same 90 Release tests passed on an M4 natively and under Rosetta. The primary Shift-drag and read-recovery films are from Build 11. The mouse-only, keyboard, receipt and advanced recordings are from Build 10. The settings and slide-outline stills are from Build 9.
 
-Morph reads the originals, stages each export on the destination volume, and validates it before publishing a new filename. The Activity window lets you pause a batch or retry remaining files after an interruption. Conversion, text recognition and slide preparation run locally.
-
-The Build 11 acceptance record covers a real Finder export and 90 Release tests on an M4, both natively and under Rosetta. A physical Desktop trial reached the ring but did not produce a verified output after macOS requested folder access. Right-button hold is a diagnostic prototype. For mouse-only conversion, use the drag-and-pause option. Physical Intel Macs, a Mac running macOS 14, two physical displays, and spoken VoiceOver feedback still need field verification. [Acceptance record](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/STATUS.md)
-
-[Full v0.4 user guide and shortcuts](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/README.md) · [Detailed conversion matrix](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/CONVERSION_MATRIX.md) · [Document and slide fidelity](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/CONTENT_CONVERSION.md)
+A physical Desktop trial reached the ring and prompted for folder access. A saved copy on that surface is still unverified. Physical Intel Macs, a Mac running macOS 14, two physical displays, and spoken VoiceOver feedback also await field verification. [Acceptance record](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/docs/STATUS.md) · [Full v0.4 user guide](https://github.com/Lance-Gan/Morph/blob/57b50e4b00a77d403bbeed89ab24685d211ca5e7/README.md)
